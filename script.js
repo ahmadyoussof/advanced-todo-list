@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let tasks = loadTasks();
   let currentFilter = 'all';
 
-  function loadTasks() {
+  function loadTasks() {  chrome://settings/content/sound
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       return saved ? JSON.parse(saved) : [];
@@ -34,53 +34,17 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   }
 
-  let popAudioContext = null;
+  let popAudio = null;
 
-  function getPopAudioContext() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return null;
+  function playPopSound() {
+    popAudio ||= new Audio('./pop.mp3');
+    popAudio.volume = 0.7;
+    popAudio.currentTime = 0;
 
-    popAudioContext ||= new AudioContextClass();
-    return popAudioContext;
+    popAudio.play().catch(error => {
+      console.error('Unable to play pop.mp3:', error);
+    });
   }
-
-  // إنشاء صوت طرقة مسموع مباشرةً بعد موافقة المتصفح على تشغيل الصوت
-  async function playPopSound() {
-    try {
-      const context = getPopAudioContext();
-      if (!context) return;
-
-      if (context.state === 'suspended') {
-        await context.resume();
-      }
-
-      const now = context.currentTime;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-
-      oscillator.type = 'triangle';
-      oscillator.frequency.setValueAtTime(220, now);
-      oscillator.frequency.exponentialRampToValueAtTime(70, now + 0.10);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.35, now + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(now);
-      oscillator.stop(now + 0.14);
-    } catch (error) {
-      console.error('Unable to play the pop sound:', error);
-    }
-  }
-
-  addTaskBtn.addEventListener('pointerdown', () => {
-    const context = getPopAudioContext();
-    if (context?.state === 'suspended') {
-      context.resume().catch(() => {});
-    }
-  });
 
   function generateTaskId() {
     return Date.now() + Math.random() * 1000;
