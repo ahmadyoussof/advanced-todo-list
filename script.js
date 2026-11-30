@@ -349,8 +349,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const { action, id } = button.dataset;
 
     if (action === 'toggle') toggleTask(id);
-    if (action === 'delete') deleteTask(id);
     if (action === 'edit') editTask(id);
+    if (action === 'delete') {
+      event.preventDefault();
+      event.stopPropagation();
+      deleteTask(id);
+    }
   });
 
   themeToggle.addEventListener('click', () => {
