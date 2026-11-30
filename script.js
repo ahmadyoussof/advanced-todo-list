@@ -34,14 +34,40 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   }
 
-  // تشغيل صوت pop.mp3، مع احتياطي صوتي إذا تعذر تحميل الملف
-  function playPopSound() {
-    const audio = new Audio('./pop.mp3');
-    audio.volume = 0.6;
+  let popAudioContext = null;
 
-    audio.play().catch(error => {
-      console.log('Unable to play pop.mp3:', error);
-    });
+  // إنشاء صوت طرقة مسموع مباشرةً؛ لا يعتمد على ملف MP3 تالف
+  function playPopSound() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      popAudioContext ||= new AudioContextClass();
+      const context = popAudioContext;
+
+      if (context.state === 'suspended') {
+        context.resume();
+      }
+
+      const now = context.currentTime;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(190, now);
+      oscillator.frequency.exponentialRampToValueAtTime(65, now + 0.11);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.13);
+    } catch (error) {
+      console.error('Unable to play the pop sound:', error);
+    }
   }
 
   function generateTaskId() {
