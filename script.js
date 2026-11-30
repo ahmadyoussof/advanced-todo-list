@@ -89,6 +89,25 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function normalizeTaskText(value) {
+    return String(value)
+      .normalize('NFKC')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  }
+
+  function hasDuplicateTask(text) {
+    const normalizedText = normalizeTaskText(text);
+    return tasks.some(task => normalizeTaskText(task.text) === normalizedText);
+  }
+
+  function confirmDuplicateTask(text) {
+    return window.confirm(
+      `A task with the name "${text}" already exists.\n\nDo you want to create a duplicate?`
+    );
+  }
+
   function applyTheme(theme) {
     document.body.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
     themeToggle.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
@@ -200,6 +219,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function addTask() {
     const text = taskInput.value.trim();
     if (!text) {
+      taskInput.focus();
+      return;
+    }
+
+    if (hasDuplicateTask(text) && !confirmDuplicateTask(text)) {
       taskInput.focus();
       return;
     }
