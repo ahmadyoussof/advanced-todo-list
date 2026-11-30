@@ -34,13 +34,33 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   }
 
-  // دالة تشغيل الصوت من ملف المشروع pop.mp3
+  // تشغيل صوت طرقة قصيرة مباشرة من المتصفح؛ لا يعتمد على ملف صوت خارجي
   function playPopSound() {
-    const audio = new Audio('./pop.mp3');
-    audio.volume = 0.6;
-    audio.play().catch(error => {
-      console.log("Audio play prevented by browser:", error);
-    });
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(180, now);
+      oscillator.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.13);
+      oscillator.onended = () => context.close();
+    } catch (error) {
+      console.log('Unable to play the pop sound:', error);
+    }
   }
 
   function generateTaskId() {
