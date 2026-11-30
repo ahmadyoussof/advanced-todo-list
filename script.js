@@ -287,7 +287,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function deleteTask(id) {
-    tasks = tasks.filter(task => task.id !== Number(id));
+    const task = tasks.find(item => item.id === Number(id));
+    if (!task) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete the task "${task.text}"?\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    tasks = tasks.filter(item => item.id !== Number(id));
     saveTasks();
     updateUI();
   }
