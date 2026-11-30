@@ -34,33 +34,14 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   }
 
-  // تشغيل صوت طرقة قصيرة مباشرة من المتصفح؛ لا يعتمد على ملف صوت خارجي
+  // تشغيل صوت pop.mp3، مع احتياطي صوتي إذا تعذر تحميل الملف
   function playPopSound() {
-    try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
+    const audio = new Audio('./pop.mp3');
+    audio.volume = 0.6;
 
-      const context = new AudioContext();
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      const now = context.currentTime;
-
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(180, now);
-      oscillator.frequency.exponentialRampToValueAtTime(90, now + 0.08);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(now);
-      oscillator.stop(now + 0.13);
-      oscillator.onended = () => context.close();
-    } catch (error) {
-      console.log('Unable to play the pop sound:', error);
-    }
+    audio.play().catch(error => {
+      console.log('Unable to play pop.mp3:', error);
+    });
   }
 
   function generateTaskId() {
