@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function playPopSound() {
     popAudio ||= new Audio('./pop.mp3');
-    popAudio.volume = 0.7;
+    popAudio.volume = 1;
     popAudio.currentTime = 0;
 
     popAudio.play().catch(error => {
