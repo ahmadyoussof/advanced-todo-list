@@ -266,6 +266,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const task = tasks.find(item => item.id === Number(id));
     if (!task) return;
 
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
     const confirmed = window.confirm(
       `Are you sure you want to delete the task "${task.text}"?\n\nThis action cannot be undone.`
     );
@@ -275,6 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tasks = tasks.filter(item => item.id !== Number(id));
     saveTasks();
     updateUI();
+    requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
   }
 
   function editTask(id) {
