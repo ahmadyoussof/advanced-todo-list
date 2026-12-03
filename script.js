@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY = 'advanced_todo_tasks_v1';
   const THEME_KEY = 'advanced_todo_theme';
 
-  const taskInput = document.getElementById('taskInput');
+  const taskInput = document.getElementById('taskInput')
   const categorySelect = document.getElementById('categorySelect');
   const prioritySelect = document.getElementById('prioritySelect');
   const dueDateInput = document.getElementById('dueDateInput');
