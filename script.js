@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
   popAudio.volume = 1;
 
   const deleteAudio = new Audio(
-    new URL('./delete-sound.wav', document.baseURI).href
+    new URL('./delete-sound.wav?v=20261204', document.baseURI).href
   );
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
@@ -106,9 +106,19 @@ document.addEventListener('DOMContentLoaded', () => {
       deleteAudio.currentTime = 0;
       deleteAudio.play().catch(error => {
         console.error('Unable to play delete-sound.wav:', error);
+        playFallbackPopSound();
       });
     } catch (error) {
       console.error('Unable to play delete-sound.wav:', error);
+      playFallbackPopSound();
+    }
+  }
+
+  function playFallbackPopSound() {
+    try {
+      playPopSound();
+    } catch (error) {
+      console.error('Unable to play fallback pop.mp3:', error);
     }
   }
 
