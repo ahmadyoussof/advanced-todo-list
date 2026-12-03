@@ -106,19 +106,9 @@ document.addEventListener('DOMContentLoaded', () => {
       deleteAudio.currentTime = 0;
       deleteAudio.play().catch(error => {
         console.error('Unable to play delete-sound.wav:', error);
-        playFallbackPopSound();
       });
     } catch (error) {
       console.error('Unable to play delete-sound.wav:', error);
-      playFallbackPopSound();
-    }
-  }
-
-  function playFallbackPopSound() {
-    try {
-      playPopSound();
-    } catch (error) {
-      console.error('Unable to play fallback pop.mp3:', error);
     }
   }
 
