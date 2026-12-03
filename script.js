@@ -34,11 +34,13 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   }
 
-  let popAudio = null;
+  const popAudio = new Audio(
+    new URL('./pop.mp3', document.baseURI).href
+  );
+  popAudio.preload = 'auto';
+  popAudio.volume = 1;
 
   function playPopSound() {
-    popAudio ||= new Audio('./pop.mp3');
-    popAudio.volume = 1;
     popAudio.currentTime = 0;
 
     popAudio.play().catch(error => {
@@ -266,18 +268,40 @@ document.addEventListener('DOMContentLoaded', () => {
     const task = tasks.find(item => item.id === Number(id));
     if (!task) return;
 
-    const scrollX = window.scrollX;
-    const scrollY = window.scrollY;
     const confirmed = window.confirm(
       `Are you sure you want to delete the task "${task.text}"?\n\nThis action cannot be undone.`
     );
 
     if (!confirmed) return;
 
+    const visibleItems = [...taskList.querySelectorAll('.task-item')];
+
+    const anchor = visibleItems.find(item => {
+      return Number(item.querySelector('[data-id]')?.dataset.id) !== Number(id)
+        && item.getBoundingClientRect().top >= 0;
+    });
+
+    const oldTop = anchor?.getBoundingClientRect().top;
+
     tasks = tasks.filter(item => item.id !== Number(id));
     saveTasks();
     updateUI();
-    requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+
+    if (anchor && oldTop !== undefined) {
+      const anchorId = anchor.querySelector('[data-id]')?.dataset.id;
+
+      requestAnimationFrame(() => {
+        const newAnchor = [...taskList.querySelectorAll('.task-item')]
+          .find(item => {
+            return item.querySelector('[data-id]')?.dataset.id === anchorId;
+          });
+
+        if (newAnchor) {
+          const newTop = newAnchor.getBoundingClientRect().top;
+          window.scrollBy(0, newTop - oldTop);
+        }
+      });
+    }
   }
 
   function editTask(id) {
