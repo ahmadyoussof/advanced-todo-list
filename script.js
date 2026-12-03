@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
   popAudio.volume = 1;
 
   const deleteAudio = new Audio(
-    new URL('./delete-sound.wav?v=20261204', document.baseURI).href
+    new URL('./delete-sound.wav?v=202612040134', document.baseURI).href
   );
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
