@@ -87,12 +87,29 @@ document.addEventListener('DOMContentLoaded', () => {
   popAudio.preload = 'auto';
   popAudio.volume = 1;
 
+  const deleteAudio = new Audio(
+    new URL('./delete-sound.wav', document.baseURI).href
+  );
+  deleteAudio.preload = 'auto';
+  deleteAudio.volume = 0.35;
+
   function playPopSound() {
     popAudio.currentTime = 0;
 
     popAudio.play().catch(error => {
       console.error('Unable to play pop.mp3:', error);
     });
+  }
+
+  function playDeleteSound() {
+    try {
+      deleteAudio.currentTime = 0;
+      deleteAudio.play().catch(error => {
+        console.error('Unable to play delete-sound.wav:', error);
+      });
+    } catch (error) {
+      console.error('Unable to play delete-sound.wav:', error);
+    }
   }
 
   function generateTaskId() {
@@ -463,6 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingDeletions.push(record);
     saveTasks();
     savePendingDeletions();
+    playDeleteSound();
     updateUI();
     showUndoToast(record);
     scheduleDeletionExpiry(record);
