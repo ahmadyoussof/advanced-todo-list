@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const PENDING_DELETIONS_KEY = `${STORAGE_KEY}_pending_deletions`;
   const UNDO_DURATION_MS = 5000;
 
-  const taskInput = document.getElementById('taskInput')
+  const taskInput = document.getElementById('taskInput');
   const categorySelect = document.getElementById('categorySelect');
   const prioritySelect = document.getElementById('prioritySelect');
   const dueDateInput = document.getElementById('dueDateInput');
