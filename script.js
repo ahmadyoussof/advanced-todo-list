@@ -1,6 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY = 'advanced_todo_tasks_v1';
   const THEME_KEY = 'advanced_todo_theme';
+  const PENDING_DELETIONS_KEY = `${STORAGE_KEY}_pending_deletions`;
+  const UNDO_DURATION_MS = 5000;
 
   const taskInput = document.getElementById('taskInput');
   const categorySelect = document.getElementById('categorySelect');
@@ -18,7 +20,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const progressText = document.getElementById('progressText');
 
   let tasks = loadTasks();
+  let pendingDeletions = loadPendingDeletions();
   let currentFilter = 'all';
+  const undoTimers = new Map();
+  const undoToasts = new Map();
+  const undoToastContainer = document.createElement('div');
+  undoToastContainer.className = 'undo-toast-container';
+  undoToastContainer.setAttribute('aria-live', 'polite');
+  undoToastContainer.setAttribute('aria-relevant', 'additions removals');
+  document.body.appendChild(undoToastContainer);
 
   function loadTasks() {
     try {
@@ -32,6 +42,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function saveTasks() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  }
+
+  function loadPendingDeletions() {
+    try {
+      const saved = localStorage.getItem(PENDING_DELETIONS_KEY);
+      if (!saved) return [];
+
+      const records = JSON.parse(saved);
+      if (!Array.isArray(records)) {
+        throw new TypeError('Pending deletions must be an array.');
+      }
+
+      const now = Date.now();
+      const validRecords = records.filter(record =>
+        record &&
+        typeof record.undoId === 'string' &&
+        record.task &&
+        Number.isFinite(Number(record.task.id)) &&
+        Number.isInteger(record.index) &&
+        Number.isFinite(record.expiresAt) &&
+        record.expiresAt > now &&
+        !tasks.some(task => task.id === record.task.id)
+      );
+
+      if (validRecords.length !== records.length) {
+        localStorage.setItem(PENDING_DELETIONS_KEY, JSON.stringify(validRecords));
+      }
+
+      return validRecords;
+    } catch (error) {
+      console.error('Error loading pending deletions:', error);
+      return [];
+    }
+  }
+
+  function savePendingDeletions() {
+    localStorage.setItem(PENDING_DELETIONS_KEY, JSON.stringify(pendingDeletions));
   }
 
   const popAudio = new Audio(
@@ -221,6 +268,125 @@ document.addEventListener('DOMContentLoaded', () => {
     renderTasks();
   }
 
+  function findActiveNeighborIndex(taskId, direction, visitedIds) {
+    if (taskId === null || taskId === undefined || visitedIds.has(taskId)) return -1;
+
+    const activeIndex = tasks.findIndex(task => task.id === taskId);
+    if (activeIndex !== -1) return activeIndex;
+
+    visitedIds.add(taskId);
+    const pending = pendingDeletions.find(record => record.task.id === taskId);
+    if (!pending) return -1;
+
+    const nextTaskId = direction === 'next' ? pending.nextId : pending.previousId;
+    return findActiveNeighborIndex(nextTaskId, direction, visitedIds);
+  }
+
+  function getRestoredTaskIndex(record) {
+    const visitedIds = new Set([record.task.id]);
+    const nextIndex = findActiveNeighborIndex(record.nextId, 'next', visitedIds);
+    if (nextIndex !== -1) return nextIndex;
+
+    const previousIndex = findActiveNeighborIndex(
+      record.previousId,
+      'previous',
+      new Set([record.task.id])
+    );
+    if (previousIndex !== -1) return previousIndex + 1;
+
+    return Math.max(0, Math.min(record.index, tasks.length));
+  }
+
+  function removeUndoToast(undoId) {
+    const toast = undoToasts.get(undoId);
+    if (toast) {
+      toast.remove();
+      undoToasts.delete(undoId);
+    }
+  }
+
+  function showUndoToast(record) {
+    if (undoToasts.has(record.undoId)) return;
+
+    const toast = document.createElement('div');
+    toast.className = 'undo-toast';
+    toast.setAttribute('role', 'status');
+
+    const message = document.createElement('span');
+    message.textContent = 'Task deleted';
+
+    const undoButton = document.createElement('button');
+    undoButton.type = 'button';
+    undoButton.className = 'undo-toast-button';
+    undoButton.textContent = 'Undo';
+    undoButton.setAttribute('aria-label', 'Undo task deletion');
+    undoButton.addEventListener('click', () => undoDelete(record.undoId));
+
+    toast.append(message, undoButton);
+    undoToastContainer.appendChild(toast);
+    undoToasts.set(record.undoId, toast);
+  }
+
+  function scheduleDeletionExpiry(record) {
+    const existingTimer = undoTimers.get(record.undoId);
+    if (existingTimer) window.clearTimeout(existingTimer);
+
+    const timer = window.setTimeout(
+      () => finalizeDeletion(record.undoId),
+      Math.max(0, record.expiresAt - Date.now())
+    );
+    undoTimers.set(record.undoId, timer);
+  }
+
+  function finalizeDeletion(undoId) {
+    const record = pendingDeletions.find(item => item.undoId === undoId);
+    if (!record) return;
+
+    const remaining = record.expiresAt - Date.now();
+    if (remaining > 0) {
+      scheduleDeletionExpiry(record);
+      return;
+    }
+
+    pendingDeletions = pendingDeletions.filter(item => item.undoId !== undoId);
+    window.clearTimeout(undoTimers.get(undoId));
+    undoTimers.delete(undoId);
+    removeUndoToast(undoId);
+    savePendingDeletions();
+  }
+
+  function undoDelete(undoId) {
+    const record = pendingDeletions.find(item => item.undoId === undoId);
+    if (!record) return;
+
+    if (Date.now() >= record.expiresAt) {
+      finalizeDeletion(undoId);
+      return;
+    }
+
+    if (tasks.some(task => task.id === record.task.id)) {
+      finalizeDeletion(undoId);
+      return;
+    }
+
+    const restoreIndex = getRestoredTaskIndex(record);
+    tasks.splice(restoreIndex, 0, record.task);
+    pendingDeletions = pendingDeletions.filter(item => item.undoId !== undoId);
+    window.clearTimeout(undoTimers.get(undoId));
+    undoTimers.delete(undoId);
+    removeUndoToast(undoId);
+    saveTasks();
+    savePendingDeletions();
+    updateUI();
+  }
+
+  function restorePendingDeletions() {
+    pendingDeletions.forEach(record => {
+      showUndoToast(record);
+      scheduleDeletionExpiry(record);
+    });
+  }
+
   function addTask() {
     const text = taskInput.value.trim();
     if (!text) {
@@ -265,11 +431,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function deleteTask(id) {
-    const task = tasks.find(item => item.id === Number(id));
-    if (!task) return;
+    const taskIndex = tasks.findIndex(item => item.id === Number(id));
+    if (taskIndex === -1) return;
+    const task = tasks[taskIndex];
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete the task "${task.text}"?\n\nThis action cannot be undone.`
+      `Are you sure you want to delete the task "${task.text}"?\n\nYou can undo this deletion for 5 seconds.`
     );
 
     if (!confirmed) return;
@@ -283,9 +450,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const oldTop = anchor?.getBoundingClientRect().top;
 
+    const record = {
+      undoId: `${Date.now()}-${Math.random()}`,
+      task,
+      index: taskIndex,
+      previousId: tasks[taskIndex - 1]?.id ?? null,
+      nextId: tasks[taskIndex + 1]?.id ?? null,
+      expiresAt: Date.now() + UNDO_DURATION_MS,
+    };
+
     tasks = tasks.filter(item => item.id !== Number(id));
+    pendingDeletions.push(record);
     saveTasks();
+    savePendingDeletions();
     updateUI();
+    showUndoToast(record);
+    scheduleDeletionExpiry(record);
 
     if (anchor && oldTop !== undefined) {
       const anchorId = anchor.querySelector('[data-id]')?.dataset.id;
@@ -370,4 +550,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadTheme();
   updateUI();
+  restorePendingDeletions();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    pendingDeletions.forEach(record => {
+      if (Date.now() >= record.expiresAt) finalizeDeletion(record.undoId);
+    });
+  });
 });
