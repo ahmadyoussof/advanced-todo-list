@@ -393,6 +393,60 @@ input[type="date"] {
   background: var(--panel);
 }
 
+.undo-toast-container {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.undo-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 16px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: toast-enter 0.18s ease-out;
+}
+
+.undo-toast-button {
+  border: 0;
+  padding: 6px 8px;
+  color: var(--accent-strong);
+  background: transparent;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.undo-toast-button:hover,
+.undo-toast-button:focus-visible {
+  background: var(--panel-alt);
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 760px) {
   .app {
     padding: 16px;
@@ -423,5 +477,10 @@ input[type="date"] {
   .task-actions {
     width: 100%;
     justify-content: flex-end;
+  }
+
+  .undo-toast-container {
+    right: 16px;
+    bottom: 16px;
   }
 }
