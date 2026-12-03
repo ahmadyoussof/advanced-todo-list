@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new URL('./delete-sound.wav', document.baseURI).href
   );
   deleteAudio.preload = 'auto';
-  deleteAudio.volume = 0.35;
+  deleteAudio.volume = 0.8;
 
   function playPopSound() {
     popAudio.currentTime = 0;
