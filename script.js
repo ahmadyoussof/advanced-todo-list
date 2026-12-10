@@ -317,7 +317,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function removeUndoToast(undoId) {
     const toast = undoToasts.get(undoId);
     if (toast) {
-      toast.remove();
+      if (toast.classList.contains('undo-toast-leaving')) return;
+
+      toast.classList.add('undo-toast-leaving');
+      window.setTimeout(() => toast.remove(), 180);
       undoToasts.delete(undoId);
     }
   }
