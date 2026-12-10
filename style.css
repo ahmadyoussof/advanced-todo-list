@@ -424,7 +424,7 @@ input[type="date"] {
 .undo-toast.undo-toast-leaving {
   animation: none;
   transform: translateY(18px);
-  transition: transform 250ms linear;
+  transition: transform 150ms linear;
 }
 
 .undo-toast-button {
