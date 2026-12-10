@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
   popAudio.volume = 1;
 
   const deleteAudio = new Audio(
-    new URL('./delete-sound.wav?v=202612040134', document.baseURI).href
+    new URL('./delete-sound.wav', document.baseURI).href
   );
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
@@ -453,7 +453,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const task = tasks[taskIndex];
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete the task "${task.text}"?\n\nYou can undo this deletion for 5 seconds.`
+      'Are you sure you want to delete this task?'
     );
 
     if (!confirmed) return;
