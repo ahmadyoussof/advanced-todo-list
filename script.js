@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
   popAudio.volume = 1;
 
   const deleteAudio = new Audio(
-    new URL('./delete-sound.wav', document.baseURI).href
+    new URL('./remove sound.wav', document.baseURI).href
   );
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
@@ -105,10 +105,10 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       deleteAudio.currentTime = 0;
       deleteAudio.play().catch(error => {
-        console.error('Unable to play delete-sound.wav:', error);
+        console.error('Unable to play remove sound.wav:', error);
       });
     } catch (error) {
-      console.error('Unable to play delete-sound.wav:', error);
+      console.error('Unable to play remove sound.wav:', error);
     }
   }
 
