@@ -420,6 +420,12 @@ input[type="date"] {
   animation: toast-enter 0.18s ease-out;
 }
 
+.undo-toast.undo-toast-leaving {
+  animation: none;
+  transform: translateY(12px);
+  transition: transform 0.18s ease-in;
+}
+
 .undo-toast-button {
   border: 0;
   padding: 6px 8px;
