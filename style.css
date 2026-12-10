@@ -417,13 +417,14 @@ input[type="date"] {
   border-radius: 14px;
   box-shadow: var(--shadow);
   pointer-events: auto;
+  transform: translateY(0);
   animation: toast-enter 0.18s ease-out;
 }
 
 .undo-toast.undo-toast-leaving {
   animation: none;
-  transform: translateY(16px);
-  transition: transform 480ms linear;
+  transform: translateY(18px);
+  transition: transform 450ms linear;
 }
 
 .undo-toast-button {
