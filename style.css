@@ -10,7 +10,7 @@
   --danger: #ff5c5c;
   --warning: #ffb84d;
   --border: rgba(18, 25, 38, 0.08);
-  --shadow: 0 12px 30px rgba(46, 74, 140, 0.12);
+  --shadow: 0 12px 30px rgba(46, 74, 140, 0.12)
 }
 
 body[data-theme="dark"] {
