@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (toast.classList.contains('undo-toast-leaving')) return;
 
       toast.classList.add('undo-toast-leaving');
-      window.setTimeout(() => toast.remove(), 480);
+      window.setTimeout(() => toast.remove(), 450);
       undoToasts.delete(undoId);
     }
   }
