@@ -509,22 +509,99 @@ document.addEventListener('DOMContentLoaded', () => {
     const task = tasks.find(item => item.id === Number(id));
     if (!task) return;
 
-    const newText = prompt('Edit task:', task.text);
+    const overlay = document.createElement('div');
+    overlay.className = 'edit-modal-overlay';
 
-    if (newText === null) return;
+    const dialog = document.createElement('div');
+    dialog.className = 'edit-modal';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'editTaskTitle');
 
-    const cleaned = newText.trim();
-    if (!cleaned) {
-      alert('Task cannot be empty.');
-      return;
+    dialog.innerHTML = `
+      <h2 id="editTaskTitle">Edit Task</h2>
+      <form class="edit-task-form">
+        <label>
+          <span>Task Name</span>
+          <input id="editTaskName" type="text" maxlength="120" required>
+        </label>
+        <label>
+          <span>Due Date</span>
+          <input id="editTaskDueDate" type="date">
+        </label>
+        <label>
+          <span>Priority</span>
+          <select id="editTaskPriority">
+            <option value="low">Low Priority</option>
+            <option value="medium">Medium Priority</option>
+            <option value="high">High Priority</option>
+          </select>
+        </label>
+        <div class="edit-modal-actions">
+          <button type="button" class="edit-modal-cancel">Cancel</button>
+          <button type="submit" class="edit-modal-save">Save</button>
+        </div>
+      </form>
+    `;
+
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+
+    const form = dialog.querySelector('.edit-task-form');
+    const nameInput = dialog.querySelector('#editTaskName');
+    const dueDateInput = dialog.querySelector('#editTaskDueDate');
+    const priorityInput = dialog.querySelector('#editTaskPriority');
+    const cancelButton = dialog.querySelector('.edit-modal-cancel');
+
+    nameInput.value = task.text;
+    dueDateInput.value = task.dueDate || '';
+    priorityInput.value = task.priority;
+
+    function closeEditModal() {
+      overlay.remove();
     }
 
-    tasks = tasks.map(item =>
-      item.id === Number(id) ? { ...item, text: cleaned } : item
-    );
+    cancelButton.addEventListener('click', closeEditModal);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) closeEditModal();
+    });
 
-    saveTasks();
-    updateUI();
+    function handleModalKeydown(event) {
+      if (event.key === 'Escape') {
+        closeEditModal();
+        document.removeEventListener('keydown', handleModalKeydown);
+      }
+    }
+    document.addEventListener('keydown', handleModalKeydown);
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+
+      const cleaned = nameInput.value.trim();
+      if (!cleaned) {
+        nameInput.focus();
+        return;
+      }
+
+      tasks = tasks.map(item =>
+        item.id === Number(id)
+          ? {
+              ...item,
+              text: cleaned,
+              dueDate: dueDateInput.value,
+              priority: priorityInput.value,
+            }
+          : item
+      );
+
+      saveTasks();
+      updateUI();
+      closeEditModal();
+      document.removeEventListener('keydown', handleModalKeydown);
+    });
+
+    nameInput.focus();
+    nameInput.select();
   }
 
   addTaskBtn.addEventListener('click', addTask);
