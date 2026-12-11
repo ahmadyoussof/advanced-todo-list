@@ -477,6 +477,14 @@ input[type="date"] {
   background: var(--panel);
 }
 
+.copyright {
+  margin-top: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .undo-toast-container {
   position: fixed;
   right: 24px;
