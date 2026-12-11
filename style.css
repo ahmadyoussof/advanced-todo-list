@@ -384,6 +384,89 @@ input[type="date"] {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.edit-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.edit-modal {
+  width: min(420px, 100%);
+  padding: 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.edit-modal h2 {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+}
+
+.edit-task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.edit-task-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.edit-task-form input,
+.edit-task-form select {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--text);
+  background: var(--panel);
+  outline: none;
+  font-weight: 400;
+}
+
+.edit-task-form input:focus,
+.edit-task-form select:focus {
+  border-color: var(--accent);
+}
+
+.edit-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.edit-modal-actions button {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.edit-modal-cancel {
+  color: var(--text);
+  background: var(--panel-alt);
+}
+
+.edit-modal-save {
+  color: white;
+  background: var(--accent);
+}
+
 .empty-state {
   text-align: center;
   padding: 30px 18px;
@@ -424,7 +507,7 @@ input[type="date"] {
 .undo-toast.undo-toast-leaving {
   animation: none;
   transform: translateY(18px);
-  transition: transform 150ms linear;
+ transition: transform 150ms linear;
 }
 
 .undo-toast-button {
