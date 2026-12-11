@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY = 'advanced_todo_tasks_v1';
   const THEME_KEY = 'advanced_todo_theme';
   const PENDING_DELETIONS_KEY = `${STORAGE_KEY}_pending_deletions`;
+  const RECENTLY_DELETED_KEY = `${STORAGE_KEY}_recently_deleted`;
   const SOUND_SETTINGS_KEY = 'advanced_todo_sound_settings_v1';
   const UNDO_DURATION_MS = 5000;
 
@@ -23,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let tasks = loadTasks();
   let pendingDeletions = loadPendingDeletions();
+  let recentlyDeleted = loadRecentlyDeleted();
   let currentFilter = 'all';
   const undoTimers = new Map();
   const undoToasts = new Map();
@@ -81,6 +83,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function savePendingDeletions() {
     localStorage.setItem(PENDING_DELETIONS_KEY, JSON.stringify(pendingDeletions));
+  }
+
+  function loadRecentlyDeleted() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENTLY_DELETED_KEY));
+      return Array.isArray(saved)
+        ? saved.filter(record =>
+            record &&
+            record.task &&
+            Number.isFinite(Number(record.task.id))
+          )
+        : [];
+    } catch (error) {
+      console.error('Error loading recently deleted tasks:', error);
+      return [];
+    }
+  }
+
+  function saveRecentlyDeleted() {
+    localStorage.setItem(RECENTLY_DELETED_KEY, JSON.stringify(recentlyDeleted));
+  }
+
+  function addToRecentlyDeleted(task) {
+    if (recentlyDeleted.some(record => record.task.id === task.id)) return;
+    recentlyDeleted.unshift({
+      deletedId: `${Date.now()}-${Math.random()}`,
+      task,
+      deletedAt: new Date().toISOString(),
+    });
+    saveRecentlyDeleted();
+  }
+
+  function removeFromRecentlyDeleted(taskId) {
+    recentlyDeleted = recentlyDeleted.filter(
+      record => record.task.id !== Number(taskId)
+    );
+    saveRecentlyDeleted();
   }
 
   const popAudio = new Audio(
@@ -233,6 +272,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <span>Sound Settings</span>
           <span class="settings-category-arrow" aria-hidden="true">›</span>
         </button>
+        <button type="button" class="settings-category-button" data-settings-view="recently-deleted">
+          <span class="settings-category-icon" aria-hidden="true">🗑️</span>
+          <span>Recently Deleted</span>
+          <span class="settings-category-arrow" aria-hidden="true">›</span>
+        </button>
       </div>
       <div class="settings-subview" data-settings-subview="sound" hidden>
         <button type="button" class="settings-back-button">‹ Back to Settings</button>
@@ -261,6 +305,13 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         </div>
       </div>
+      <div class="settings-subview" data-settings-subview="recently-deleted" hidden>
+        <button type="button" class="settings-back-button">‹ Back to Settings</button>
+        <div class="settings-section recently-deleted-section">
+          <h3>Recently Deleted</h3>
+          <div class="recently-deleted-list"></div>
+        </div>
+      </div>
     `;
 
     document.body.appendChild(menu);
@@ -269,8 +320,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeButton = menu.querySelector('.settings-close');
     const mainView = menu.querySelector('.settings-main-view');
     const soundView = menu.querySelector('[data-settings-subview="sound"]');
+    const recentlyDeletedView = menu.querySelector('[data-settings-subview="recently-deleted"]');
     const soundCategoryButton = menu.querySelector('[data-settings-view="sound"]');
-    const backButton = menu.querySelector('.settings-back-button');
+    const recentlyDeletedCategoryButton = menu.querySelector('[data-settings-view="recently-deleted"]');
+    const backButtons = menu.querySelectorAll('.settings-back-button');
     const durationSelect = menu.querySelector('#muteDuration');
     const customWrap = menu.querySelector('.custom-duration-wrap');
     const customInput = menu.querySelector('#customMuteDuration');
@@ -286,10 +339,20 @@ document.addEventListener('DOMContentLoaded', () => {
       menu.querySelector('.settings-header h2').textContent = 'Sound Settings';
     });
 
-    backButton.addEventListener('click', () => {
-      soundView.hidden = true;
-      mainView.hidden = false;
-      menu.querySelector('.settings-header h2').textContent = 'Settings';
+    recentlyDeletedCategoryButton.addEventListener('click', () => {
+      mainView.hidden = true;
+      recentlyDeletedView.hidden = false;
+      menu.querySelector('.settings-header h2').textContent = 'Recently Deleted';
+      renderRecentlyDeleted();
+    });
+
+    backButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        soundView.hidden = true;
+        recentlyDeletedView.hidden = true;
+        mainView.hidden = false;
+        menu.querySelector('.settings-header h2').textContent = 'Settings';
+      });
     });
 
     durationSelect.addEventListener('change', () => {
@@ -333,6 +396,94 @@ document.addEventListener('DOMContentLoaded', () => {
     updateSoundStatus();
   }
 
+  function renderRecentlyDeleted() {
+    if (!settingsMenu) return;
+
+    const list = settingsMenu.querySelector('.recently-deleted-list');
+    if (!list) return;
+
+    if (!recentlyDeleted.length) {
+      list.innerHTML = '<p class="recently-deleted-empty">Recently Deleted is empty.</p>';
+      return;
+    }
+
+    list.innerHTML = recentlyDeleted.map(record => {
+      const task = record.task;
+      const dueDate = task.dueDate
+        ? escapeHtml(formatDate(task.dueDate))
+        : 'No due date';
+
+      return `
+        <div class="recently-deleted-item" data-deleted-id="${escapeHtml(record.deletedId)}">
+          <div class="recently-deleted-info">
+            <strong>${escapeHtml(task.text)}</strong>
+            <span>${dueDate}</span>
+            <span class="badge badge-${escapeHtml(task.priority)}">${escapeHtml(String(task.priority).toUpperCase())}</span>
+          </div>
+          <div class="recently-deleted-actions">
+            <button type="button" class="recently-deleted-restore" data-task-id="${escapeHtml(task.id)}">Restore</button>
+            <button type="button" class="recently-deleted-permanent" data-task-id="${escapeHtml(task.id)}">Delete Permanently</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('.recently-deleted-restore').forEach(button => {
+      button.addEventListener('click', () => {
+        const taskId = Number(button.dataset.taskId);
+        restoreRecentlyDeletedTask(taskId);
+      });
+    });
+
+    list.querySelectorAll('.recently-deleted-permanent').forEach(button => {
+      button.addEventListener('click', () => {
+        const taskId = Number(button.dataset.taskId);
+        const record = recentlyDeleted.find(item => item.task.id === taskId);
+        if (!record) return;
+        if (!window.confirm('Are you sure you want to permanently delete this task?')) return;
+
+        const pendingRecord = pendingDeletions.find(item => item.task.id === taskId);
+        if (pendingRecord) {
+          pendingDeletions = pendingDeletions.filter(item => item.task.id !== taskId);
+          window.clearTimeout(undoTimers.get(pendingRecord.undoId));
+          undoTimers.delete(pendingRecord.undoId);
+          removeUndoToast(pendingRecord.undoId);
+          savePendingDeletions();
+        }
+
+        recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
+        saveRecentlyDeleted();
+        renderRecentlyDeleted();
+      });
+    });
+  }
+
+  function restoreRecentlyDeletedTask(taskId) {
+    const record = recentlyDeleted.find(item => item.task.id === taskId);
+    if (!record) return;
+
+    const pendingRecord = pendingDeletions.find(item => item.task.id === taskId);
+    if (pendingRecord) {
+      pendingDeletions = pendingDeletions.filter(item => item.task.id !== taskId);
+      window.clearTimeout(undoTimers.get(pendingRecord.undoId));
+      undoTimers.delete(pendingRecord.undoId);
+      removeUndoToast(pendingRecord.undoId);
+      savePendingDeletions();
+    }
+
+    let restoredTask = { ...record.task };
+    if (tasks.some(task => task.id === restoredTask.id)) {
+      restoredTask = { ...restoredTask, id: generateTaskId() };
+    }
+
+    tasks.push(restoredTask);
+    recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
+    saveTasks();
+    saveRecentlyDeleted();
+    updateUI();
+    renderRecentlyDeleted();
+  }
+
   function openSettingsMenu() {
     if (!settingsMenu) createSettingsMenu();
     settingsMenu.hidden = false;
@@ -343,9 +494,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!settingsMenu) return;
     const mainView = settingsMenu.querySelector('.settings-main-view');
     const soundView = settingsMenu.querySelector('[data-settings-subview="sound"]');
-    if (mainView && soundView) {
+    const recentlyDeletedView = settingsMenu.querySelector('[data-settings-subview="recently-deleted"]');
+    if (mainView && soundView && recentlyDeletedView) {
       mainView.hidden = false;
       soundView.hidden = true;
+      recentlyDeletedView.hidden = true;
       settingsMenu.querySelector('.settings-header h2').textContent = 'Settings';
     }
     settingsMenu.hidden = true;
@@ -632,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const restoreIndex = getRestoredTaskIndex(record);
     tasks.splice(restoreIndex, 0, record.task);
     pendingDeletions = pendingDeletions.filter(item => item.undoId !== undoId);
+    removeFromRecentlyDeleted(record.task.id);
     window.clearTimeout(undoTimers.get(undoId));
     undoTimers.delete(undoId);
     removeUndoToast(undoId);
@@ -721,6 +875,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     tasks = tasks.filter(item => item.id !== Number(id));
     pendingDeletions.push(record);
+    addToRecentlyDeleted(task);
     saveTasks();
     savePendingDeletions();
     playDeleteSound();
