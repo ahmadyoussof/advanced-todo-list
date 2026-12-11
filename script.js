@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const STORAGE_KEY = 'advanced_todo_tasks_v1'
+  const STORAGE_KEY = 'advanced_todo_tasks_v1';
   const THEME_KEY = 'advanced_todo_theme';
   const PENDING_DELETIONS_KEY = `${STORAGE_KEY}_pending_deletions`;
   const UNDO_DURATION_MS = 5000;
