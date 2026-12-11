@@ -227,28 +227,38 @@ document.addEventListener('DOMContentLoaded', () => {
         <h2>Settings</h2>
         <button type="button" class="settings-close" aria-label="Close settings">×</button>
       </div>
-      <div class="settings-section">
-        <h3>Sound Settings</h3>
-        <div class="sound-status-row">
-          <span class="sound-status">Sound On</span>
-        </div>
-        <label class="mute-duration-label" for="muteDuration">Mute duration</label>
-        <select id="muteDuration" class="mute-duration-select">
-          <option value="15">15 Minutes</option>
-          <option value="30">30 Minutes</option>
-          <option value="60">1 Hour</option>
-          <option value="120">2 Hours</option>
-          <option value="custom">Custom Duration</option>
-          <option value="manual">Until Manually Unmuted</option>
-        </select>
-        <div class="custom-duration-wrap">
-          <label class="mute-duration-label" for="customMuteDuration">Custom duration (minutes)</label>
-          <input id="customMuteDuration" class="custom-duration-input" type="number" min="1" max="525600" step="1" inputmode="numeric">
-          <span class="custom-duration-error" aria-live="polite"></span>
-        </div>
-        <div class="settings-actions">
-          <button type="button" class="unmute-sounds-button" hidden>Unmute Sounds</button>
-          <button type="button" class="mute-sounds-button">Mute Sounds</button>
+      <div class="settings-main-view">
+        <button type="button" class="settings-category-button" data-settings-view="sound">
+          <span class="settings-category-icon" aria-hidden="true">🔊</span>
+          <span>Sound Settings</span>
+          <span class="settings-category-arrow" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div class="settings-subview" data-settings-subview="sound" hidden>
+        <button type="button" class="settings-back-button">‹ Back to Settings</button>
+        <div class="settings-section">
+          <h3>Sound Settings</h3>
+          <div class="sound-status-row">
+            <span class="sound-status">Sound On</span>
+          </div>
+          <label class="mute-duration-label" for="muteDuration">Mute duration</label>
+          <select id="muteDuration" class="mute-duration-select">
+            <option value="15">15 Minutes</option>
+            <option value="30">30 Minutes</option>
+            <option value="60">1 Hour</option>
+            <option value="120">2 Hours</option>
+            <option value="custom">Custom Duration</option>
+            <option value="manual">Until Manually Unmuted</option>
+          </select>
+          <div class="custom-duration-wrap">
+            <label class="mute-duration-label" for="customMuteDuration">Custom duration (minutes)</label>
+            <input id="customMuteDuration" class="custom-duration-input" type="number" min="1" max="525600" step="1" inputmode="numeric">
+            <span class="custom-duration-error" aria-live="polite"></span>
+          </div>
+          <div class="settings-actions">
+            <button type="button" class="unmute-sounds-button" hidden>Unmute Sounds</button>
+            <button type="button" class="mute-sounds-button">Mute Sounds</button>
+          </div>
         </div>
       </div>
     `;
@@ -257,6 +267,10 @@ document.addEventListener('DOMContentLoaded', () => {
     settingsMenu = menu;
 
     const closeButton = menu.querySelector('.settings-close');
+    const mainView = menu.querySelector('.settings-main-view');
+    const soundView = menu.querySelector('[data-settings-subview="sound"]');
+    const soundCategoryButton = menu.querySelector('[data-settings-view="sound"]');
+    const backButton = menu.querySelector('.settings-back-button');
     const durationSelect = menu.querySelector('#muteDuration');
     const customWrap = menu.querySelector('.custom-duration-wrap');
     const customInput = menu.querySelector('#customMuteDuration');
@@ -265,6 +279,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const unmuteButton = menu.querySelector('.unmute-sounds-button');
 
     closeButton.addEventListener('click', closeSettingsMenu);
+
+    soundCategoryButton.addEventListener('click', () => {
+      mainView.hidden = true;
+      soundView.hidden = false;
+      menu.querySelector('.settings-header h2').textContent = 'Sound Settings';
+    });
+
+    backButton.addEventListener('click', () => {
+      soundView.hidden = true;
+      mainView.hidden = false;
+      menu.querySelector('.settings-header h2').textContent = 'Settings';
+    });
 
     durationSelect.addEventListener('change', () => {
       customWrap.classList.toggle('visible', durationSelect.value === 'custom');
@@ -315,6 +341,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function closeSettingsMenu() {
     if (!settingsMenu) return;
+    const mainView = settingsMenu.querySelector('.settings-main-view');
+    const soundView = settingsMenu.querySelector('[data-settings-subview="sound"]');
+    if (mainView && soundView) {
+      mainView.hidden = false;
+      soundView.hidden = true;
+      settingsMenu.querySelector('.settings-header h2').textContent = 'Settings';
+    }
     settingsMenu.hidden = true;
     settingsToggle.setAttribute('aria-expanded', 'false');
   }
