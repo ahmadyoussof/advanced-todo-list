@@ -59,7 +59,7 @@ select {
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 20px;
-  transform: translateY(-8px);
+  transform: translateY(-16px);
 }
 
 .eyebrow {
