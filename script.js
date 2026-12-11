@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY = 'advanced_todo_tasks_v1';
   const THEME_KEY = 'advanced_todo_theme';
   const PENDING_DELETIONS_KEY = `${STORAGE_KEY}_pending_deletions`;
+  const SOUND_SETTINGS_KEY = 'advanced_todo_sound_settings_v1';
   const UNDO_DURATION_MS = 5000;
 
   const taskInput = document.getElementById('taskInput');
@@ -13,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('searchInput');
   const filterBtns = document.querySelectorAll('.filter-btn');
   const themeToggle = document.getElementById('themeToggle');
+  const settingsToggle = document.getElementById('settingsToggle');
   const totalCount = document.getElementById('totalCount');
   const completedCount = document.getElementById('completedCount');
   const pendingCount = document.getElementById('pendingCount');
@@ -93,23 +95,228 @@ document.addEventListener('DOMContentLoaded', () => {
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
 
-  function playPopSound() {
-    popAudio.currentTime = 0;
+  let soundSettings = loadSoundSettings();
+  let soundMuteTimer = null;
+  let settingsMenu = null;
 
-    popAudio.play().catch(error => {
-      console.error('Unable to play pop.mp3:', error);
-    });
+  function loadSoundSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SOUND_SETTINGS_KEY));
+      if (!saved || typeof saved.muted !== 'boolean') {
+        return { muted: false, expiresAt: null };
+      }
+
+      if (saved.muted && saved.expiresAt !== null) {
+        const expiresAt = Number(saved.expiresAt);
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+          return { muted: false, expiresAt: null };
+        }
+        return { muted: true, expiresAt };
+      }
+
+      return saved.muted
+        ? { muted: true, expiresAt: null }
+        : { muted: false, expiresAt: null };
+    } catch (error) {
+      return { muted: false, expiresAt: null };
+    }
+  }
+
+  function saveSoundSettings() {
+    localStorage.setItem(SOUND_SETTINGS_KEY, JSON.stringify(soundSettings));
+  }
+
+  function isSoundMuted() {
+    if (soundSettings.muted && soundSettings.expiresAt !== null) {
+      if (Date.now() >= soundSettings.expiresAt) {
+        soundSettings = { muted: false, expiresAt: null };
+        saveSoundSettings();
+        updateSoundStatus();
+      }
+    }
+    return soundSettings.muted;
+  }
+
+  function playSiteSound(audio, label) {
+    if (isSoundMuted()) return;
+
+    try {
+      audio.currentTime = 0;
+      audio.play().catch(error => {
+        console.error(`Unable to play ${label}:`, error);
+      });
+    } catch (error) {
+      console.error(`Unable to play ${label}:`, error);
+    }
+  }
+
+  function playPopSound() {
+    playSiteSound(popAudio, 'pop.mp3');
   }
 
   function playDeleteSound() {
-    try {
-      deleteAudio.currentTime = 0;
-      deleteAudio.play().catch(error => {
-        console.error('Unable to play remove sound.wav:', error);
-      });
-    } catch (error) {
-      console.error('Unable to play remove sound.wav:', error);
+    playSiteSound(deleteAudio, 'remove sound.wav');
+  }
+
+  function formatMuteRemaining() {
+    if (!soundSettings.muted) return '';
+    if (soundSettings.expiresAt === null) return 'Muted until manually unmuted';
+
+    const remainingMs = Math.max(0, soundSettings.expiresAt - Date.now());
+    if (remainingMs === 0) return '';
+
+    const totalSeconds = Math.ceil(remainingMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return `Muted · ${hours}h ${minutes}m ${seconds}s remaining`;
     }
+    if (minutes > 0) {
+      return `Muted · ${minutes}m ${seconds}s remaining`;
+    }
+    return `Muted · ${seconds}s remaining`;
+  }
+
+  function updateSoundStatus() {
+    if (!settingsMenu) return;
+
+    const status = settingsMenu.querySelector('.sound-status');
+    const unmuteButton = settingsMenu.querySelector('.unmute-sounds-button');
+    const remaining = formatMuteRemaining();
+
+    if (soundSettings.muted) {
+      status.textContent = remaining;
+      status.classList.add('muted');
+      unmuteButton.hidden = false;
+    } else {
+      status.textContent = 'Sound On';
+      status.classList.remove('muted');
+      unmuteButton.hidden = true;
+    }
+  }
+
+  function scheduleMuteExpiry() {
+    if (soundMuteTimer) window.clearTimeout(soundMuteTimer);
+    soundMuteTimer = null;
+
+    if (!soundSettings.muted || soundSettings.expiresAt === null) {
+      updateSoundStatus();
+      return;
+    }
+
+    const remaining = Math.max(0, soundSettings.expiresAt - Date.now());
+    soundMuteTimer = window.setTimeout(() => {
+      soundSettings = { muted: false, expiresAt: null };
+      saveSoundSettings();
+      updateSoundStatus();
+    }, remaining);
+  }
+
+  function createSettingsMenu() {
+    const menu = document.createElement('div');
+    menu.className = 'settings-menu';
+    menu.id = 'settingsMenu';
+    menu.hidden = true;
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Settings');
+
+    menu.innerHTML = `
+      <div class="settings-header">
+        <h2>Settings</h2>
+        <button type="button" class="settings-close" aria-label="Close settings">×</button>
+      </div>
+      <div class="settings-section">
+        <h3>Sound Settings</h3>
+        <div class="sound-status-row">
+          <span class="sound-status">Sound On</span>
+        </div>
+        <label class="mute-duration-label" for="muteDuration">Mute duration</label>
+        <select id="muteDuration" class="mute-duration-select">
+          <option value="15">15 Minutes</option>
+          <option value="30">30 Minutes</option>
+          <option value="60">1 Hour</option>
+          <option value="120">2 Hours</option>
+          <option value="custom">Custom Duration</option>
+          <option value="manual">Until Manually Unmuted</option>
+        </select>
+        <div class="custom-duration-wrap">
+          <label class="mute-duration-label" for="customMuteDuration">Custom duration (minutes)</label>
+          <input id="customMuteDuration" class="custom-duration-input" type="number" min="1" max="525600" step="1" inputmode="numeric">
+          <span class="custom-duration-error" aria-live="polite"></span>
+        </div>
+        <div class="settings-actions">
+          <button type="button" class="unmute-sounds-button" hidden>Unmute Sounds</button>
+          <button type="button" class="mute-sounds-button">Mute Sounds</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(menu);
+    settingsMenu = menu;
+
+    const closeButton = menu.querySelector('.settings-close');
+    const durationSelect = menu.querySelector('#muteDuration');
+    const customWrap = menu.querySelector('.custom-duration-wrap');
+    const customInput = menu.querySelector('#customMuteDuration');
+    const customError = menu.querySelector('.custom-duration-error');
+    const muteButton = menu.querySelector('.mute-sounds-button');
+    const unmuteButton = menu.querySelector('.unmute-sounds-button');
+
+    closeButton.addEventListener('click', closeSettingsMenu);
+
+    durationSelect.addEventListener('change', () => {
+      customWrap.classList.toggle('visible', durationSelect.value === 'custom');
+      customError.textContent = '';
+    });
+
+    muteButton.addEventListener('click', () => {
+      let expiresAt = null;
+
+      if (durationSelect.value === 'custom') {
+        const customMinutes = Number(customInput.value);
+        if (
+          !Number.isInteger(customMinutes) ||
+          customMinutes < 1 ||
+          customMinutes > 525600
+        ) {
+          customError.textContent = 'Enter a whole number between 1 and 525600 minutes.';
+          customInput.focus();
+          return;
+        }
+        expiresAt = Date.now() + customMinutes * 60000;
+      } else if (durationSelect.value !== 'manual') {
+        expiresAt = Date.now() + Number(durationSelect.value) * 60000;
+      }
+
+      customError.textContent = '';
+      soundSettings = { muted: true, expiresAt };
+      saveSoundSettings();
+      scheduleMuteExpiry();
+      updateSoundStatus();
+    });
+
+    unmuteButton.addEventListener('click', () => {
+      soundSettings = { muted: false, expiresAt: null };
+      saveSoundSettings();
+      scheduleMuteExpiry();
+      updateSoundStatus();
+    });
+
+    updateSoundStatus();
+  }
+
+  function openSettingsMenu() {
+    if (!settingsMenu) createSettingsMenu();
+    settingsMenu.hidden = false;
+    settingsToggle.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeSettingsMenu() {
+    if (!settingsMenu) return;
+    settingsMenu.hidden = true;
+    settingsToggle.setAttribute('aria-expanded', 'false');
   }
 
   function generateTaskId() {
@@ -646,12 +853,46 @@ document.addEventListener('DOMContentLoaded', () => {
     saveTheme(nextTheme);
   });
 
+  settingsToggle.addEventListener('click', () => {
+    if (settingsMenu && !settingsMenu.hidden) {
+      closeSettingsMenu();
+    } else {
+      openSettingsMenu();
+    }
+  });
+
+  document.addEventListener('click', event => {
+    if (
+      settingsMenu &&
+      !settingsMenu.hidden &&
+      !settingsMenu.contains(event.target) &&
+      !settingsToggle.contains(event.target)
+    ) {
+      closeSettingsMenu();
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && settingsMenu && !settingsMenu.hidden) {
+      closeSettingsMenu();
+    }
+  });
+
   loadTheme();
+  createSettingsMenu();
+  closeSettingsMenu();
+  isSoundMuted();
+  scheduleMuteExpiry();
+  window.setInterval(() => {
+    if (isSoundMuted()) updateSoundStatus();
+  }, 1000);
   updateUI();
   restorePendingDeletions();
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    isSoundMuted();
+    scheduleMuteExpiry();
     pendingDeletions.forEach(record => {
       if (Date.now() >= record.expiresAt) finalizeDeletion(record.undoId);
     });
