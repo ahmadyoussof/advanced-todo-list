@@ -532,6 +532,42 @@ input[type="date"] {
   gap: 14px;
 }
 
+.completed-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.completed-section-toggle:hover,
+.completed-section-toggle:focus-visible {
+  background: var(--panel-alt);
+}
+
+.completed-section-arrow {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.completed-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.completed-task-list[hidden] {
+  display: none;
+}
+
 .task-item {
   display: flex;
   align-items: center;
