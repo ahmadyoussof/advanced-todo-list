@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingDeletions = loadPendingDeletions();
   let recentlyDeleted = loadRecentlyDeleted();
   let currentFilter = 'all';
+  let completedTasksExpanded = true;
   const undoTimers = new Map();
   const undoToasts = new Map();
   const undoToastContainer = document.createElement('div');
@@ -62,12 +63,26 @@ document.addEventListener('DOMContentLoaded', () => {
       const validRecords = records.filter(record =>
         record &&
         typeof record.undoId === 'string' &&
-        record.task &&
-        Number.isFinite(Number(record.task.id)) &&
-        Number.isInteger(record.index) &&
+        (
+          (Array.isArray(record.tasks) && record.tasks.every(item =>
+            item &&
+            item.task &&
+            Number.isFinite(Number(item.task.id)) &&
+            Number.isInteger(item.index)
+          )) ||
+          (
+            record.task &&
+            Number.isFinite(Number(record.task.id)) &&
+            Number.isInteger(record.index)
+          )
+        ) &&
         Number.isFinite(record.expiresAt) &&
         record.expiresAt > now &&
-        !tasks.some(task => task.id === record.task.id)
+        (!record.tasks
+          ? !tasks.some(task => task.id === record.task.id)
+          : record.tasks.every(item =>
+              !tasks.some(task => task.id === item.task.id)
+            ))
       );
 
       if (validRecords.length !== records.length) {
@@ -134,9 +149,30 @@ document.addEventListener('DOMContentLoaded', () => {
   deleteAudio.preload = 'auto';
   deleteAudio.volume = 0.8;
 
+  const undoAudio = new Audio(
+    new URL('./undo sound.mp3', document.baseURI).href
+  );
+  undoAudio.preload = 'auto';
+  undoAudio.volume = 0.8;
+
+  const taskCompletedAudio = new Audio(
+    new URL('./task completed sound.mp3', document.baseURI).href
+  );
+  taskCompletedAudio.preload = 'auto';
+  taskCompletedAudio.volume = 0.8;
+
+  const taskUncompletedAudio = new Audio(
+    new URL('./undone completed task sound.wav', document.baseURI).href
+  );
+  taskUncompletedAudio.preload = 'auto';
+  taskUncompletedAudio.volume = 0.8;
+
   let soundSettings = loadSoundSettings();
   let soundMuteTimer = null;
   let settingsMenu = null;
+  const soundQueue = [];
+  const SOUND_QUEUE_LIMIT = 20;
+  let isSoundPlaying = false;
 
   function loadSoundSettings() {
     try {
@@ -176,18 +212,51 @@ document.addEventListener('DOMContentLoaded', () => {
     return soundSettings.muted;
   }
 
-  function playSiteSound(audio, label) {
-    if (isSoundMuted()) return;
+  function playNextQueuedSound() {
+    if (isSoundPlaying || isSoundMuted() || soundQueue.length === 0) return;
+
+    const { audio, label } = soundQueue.shift();
+    isSoundPlaying = true;
 
     try {
       audio.currentTime = 0;
-      audio.play().catch(error => {
-        console.error(`Unable to play ${label}:`, error);
-      });
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(error => {
+          console.error(`Unable to play ${label}:`, error);
+          isSoundPlaying = false;
+          playNextQueuedSound();
+        });
+      }
     } catch (error) {
       console.error(`Unable to play ${label}:`, error);
+      isSoundPlaying = false;
+      playNextQueuedSound();
     }
   }
+
+  function playSiteSound(audio, label) {
+    if (isSoundMuted()) return;
+    if (soundQueue.length >= SOUND_QUEUE_LIMIT) {
+      soundQueue.shift();
+    }
+    soundQueue.push({ audio, label });
+    playNextQueuedSound();
+  }
+
+  [popAudio, deleteAudio, undoAudio, taskCompletedAudio, taskUncompletedAudio]
+    .forEach(audio => {
+      audio.addEventListener('ended', () => {
+        isSoundPlaying = false;
+        playNextQueuedSound();
+      });
+      audio.addEventListener('error', () => {
+        if (isSoundPlaying) {
+          isSoundPlaying = false;
+          playNextQueuedSound();
+        }
+      });
+    });
 
   function playPopSound() {
     playSiteSound(popAudio, 'pop.mp3');
@@ -195,6 +264,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function playDeleteSound() {
     playSiteSound(deleteAudio, 'remove sound.wav');
+  }
+
+  function playUndoSound() {
+    playSiteSound(undoAudio, 'undo sound.mp3');
+  }
+
+  function playTaskCompletedSound() {
+    playSiteSound(taskCompletedAudio, 'task completed sound.mp3');
+  }
+
+  function playTaskUncompletedSound() {
+    playSiteSound(taskUncompletedAudio, 'undone completed task sound.wav');
+  }
+
+  function stopAllQueuedSounds() {
+    soundQueue.length = 0;
+    [popAudio, deleteAudio, undoAudio, taskCompletedAudio, taskUncompletedAudio]
+      .forEach(audio => {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch (error) {
+          console.error('Unable to stop site sound:', error);
+        }
+      });
+    isSoundPlaying = false;
   }
 
   function formatMuteRemaining() {
@@ -381,6 +476,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       customError.textContent = '';
       soundSettings = { muted: true, expiresAt };
+      stopAllQueuedSounds();
       saveSoundSettings();
       scheduleMuteExpiry();
       updateSoundStatus();
@@ -394,6 +490,41 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     updateSoundStatus();
+  }
+
+  function findPendingRecordForTask(taskId) {
+    return pendingDeletions.find(record =>
+      record.task?.id === taskId ||
+      getDeletionTaskRecords(record).some(item => item.task.id === taskId)
+    );
+  }
+
+  function removeTaskFromPendingDeletion(taskId) {
+    const record = findPendingRecordForTask(taskId);
+    if (!record) return;
+
+    if (Array.isArray(record.tasks)) {
+      record.tasks = record.tasks.filter(item => item.task.id !== taskId);
+      if (!record.tasks.length) {
+        pendingDeletions = pendingDeletions.filter(item => item.undoId !== record.undoId);
+        window.clearTimeout(undoTimers.get(record.undoId));
+        undoTimers.delete(record.undoId);
+        removeUndoToast(record.undoId);
+      } else {
+        showUndoToast(record);
+        const toast = undoToasts.get(record.undoId);
+        if (toast) {
+          const message = toast.querySelector('span');
+          if (message) message.textContent = `${record.tasks.length} tasks deleted`;
+        }
+      }
+    } else {
+      pendingDeletions = pendingDeletions.filter(item => item.undoId !== record.undoId);
+      window.clearTimeout(undoTimers.get(record.undoId));
+      undoTimers.delete(record.undoId);
+      removeUndoToast(record.undoId);
+    }
+    savePendingDeletions();
   }
 
   function renderRecentlyDeleted() {
@@ -442,14 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!record) return;
         if (!window.confirm('Are you sure you want to permanently delete this task?')) return;
 
-        const pendingRecord = pendingDeletions.find(item => item.task.id === taskId);
-        if (pendingRecord) {
-          pendingDeletions = pendingDeletions.filter(item => item.task.id !== taskId);
-          window.clearTimeout(undoTimers.get(pendingRecord.undoId));
-          undoTimers.delete(pendingRecord.undoId);
-          removeUndoToast(pendingRecord.undoId);
-          savePendingDeletions();
-        }
+        removeTaskFromPendingDeletion(taskId);
 
         recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
         saveRecentlyDeleted();
@@ -462,14 +586,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const record = recentlyDeleted.find(item => item.task.id === taskId);
     if (!record) return;
 
-    const pendingRecord = pendingDeletions.find(item => item.task.id === taskId);
-    if (pendingRecord) {
-      pendingDeletions = pendingDeletions.filter(item => item.task.id !== taskId);
-      window.clearTimeout(undoTimers.get(pendingRecord.undoId));
-      undoTimers.delete(pendingRecord.undoId);
-      removeUndoToast(pendingRecord.undoId);
-      savePendingDeletions();
-    }
+    removeTaskFromPendingDeletion(taskId);
 
     let restoredTask = { ...record.task };
     if (tasks.some(task => task.id === restoredTask.id)) {
@@ -643,33 +760,57 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    taskList.innerHTML = filteredTasks
-      .map(
-        task => `
-          <div class="task-item ${task.completed ? 'completed' : ''}">
-            <div class="task-left">
-              <button class="checkbox" data-action="toggle" data-id="${task.id}">
-                ${task.completed ? '✓' : ''}
-              </button>
+    const taskMarkup = task => `
+      <div class="task-item ${task.completed ? 'completed' : ''}">
+        <div class="task-left">
+          <button class="checkbox" data-action="toggle" data-id="${task.id}">
+            ${task.completed ? '✓' : ''}
+          </button>
 
-              <div class="task-info">
-                <div class="task-text">${escapeHtml(task.text)}</div>
-                <div class="task-meta">
-                  <span class="badge badge-category">${escapeHtml(task.category)}</span>
-                  <span class="badge badge-${task.priority}">${task.priority.toUpperCase()}</span>
-                  ${task.dueDate ? `<span class="date-text">📅 ${escapeHtml(formatDate(task.dueDate))}</span>` : ''}
-                </div>
-              </div>
-            </div>
-
-            <div class="task-actions">
-              <button class="action-btn edit" data-action="edit" data-id="${task.id}" title="Edit">✏️</button>
-              <button class="action-btn delete" data-action="delete" data-id="${task.id}" title="Delete">🗑️</button>
+          <div class="task-info">
+            <div class="task-text">${escapeHtml(task.text)}</div>
+            <div class="task-meta">
+              <span class="badge badge-category">${escapeHtml(task.category)}</span>
+              <span class="badge badge-${task.priority}">${task.priority.toUpperCase()}</span>
+              ${task.dueDate ? `<span class="date-text">📅 ${escapeHtml(formatDate(task.dueDate))}</span>` : ''}
             </div>
           </div>
-        `
-      )
-      .join('');
+        </div>
+
+        <div class="task-actions">
+          <button class="action-btn edit" data-action="edit" data-id="${task.id}" title="Edit">✏️</button>
+          <button class="action-btn delete" data-action="delete" data-id="${task.id}" title="Delete">🗑️</button>
+        </div>
+      </div>
+    `;
+
+    if (currentFilter === 'completed') {
+      taskList.innerHTML = `
+        <button type="button" class="completed-section-toggle" aria-expanded="${completedTasksExpanded}">
+          <span>Completed Tasks</span>
+          <span class="completed-section-arrow">${completedTasksExpanded ? '▲' : '▼'}</span>
+        </button>
+        <div class="completed-task-list" ${completedTasksExpanded ? '' : 'hidden'}>
+          ${filteredTasks.map(taskMarkup).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    const activeTasks = filteredTasks.filter(task => !task.completed);
+    const completedTasks = filteredTasks.filter(task => task.completed);
+    taskList.innerHTML = `
+      ${activeTasks.length ? activeTasks.map(taskMarkup).join('') : ''}
+      ${completedTasks.length ? `
+        <button type="button" class="completed-section-toggle" aria-expanded="${completedTasksExpanded}">
+          <span>Completed Tasks</span>
+          <span class="completed-section-arrow">${completedTasksExpanded ? '▲' : '▼'}</span>
+        </button>
+        <div class="completed-task-list" ${completedTasksExpanded ? '' : 'hidden'}>
+          ${completedTasks.map(taskMarkup).join('')}
+        </div>
+      ` : ''}
+    `;
   }
 
   function updateUI() {
@@ -685,10 +826,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (activeIndex !== -1) return activeIndex;
 
     visitedIds.add(taskId);
-    const pending = pendingDeletions.find(record => record.task.id === taskId);
+    const pending = findPendingRecordForTask(taskId);
     if (!pending) return -1;
 
-    const nextTaskId = direction === 'next' ? pending.nextId : pending.previousId;
+    const taskRecord = getDeletionTaskRecords(pending)
+      .find(item => item.task.id === taskId);
+    if (!taskRecord) return -1;
+
+    const nextTaskId = direction === 'next'
+      ? taskRecord.nextId
+      : taskRecord.previousId;
     return findActiveNeighborIndex(nextTaskId, direction, visitedIds);
   }
 
@@ -705,6 +852,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (previousIndex !== -1) return previousIndex + 1;
 
     return Math.max(0, Math.min(record.index, tasks.length));
+  }
+
+  function getDeletionTaskRecords(record) {
+    if (Array.isArray(record.tasks) && record.tasks.length) return record.tasks;
+    if (record.task) {
+      return [{
+        task: record.task,
+        index: record.index,
+        previousId: record.previousId,
+        nextId: record.nextId,
+      }];
+    }
+    return [];
   }
 
   function removeUndoToast(undoId) {
@@ -726,7 +886,10 @@ document.addEventListener('DOMContentLoaded', () => {
     toast.setAttribute('role', 'status');
 
     const message = document.createElement('span');
-    message.textContent = 'Task deleted';
+    const taskCount = getDeletionTaskRecords(record).length;
+    message.textContent = taskCount === 1
+      ? '1 task deleted'
+      : `${taskCount} tasks deleted`;
 
     const undoButton = document.createElement('button');
     undoButton.type = 'button';
@@ -777,15 +940,32 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (tasks.some(task => task.id === record.task.id)) {
+    const taskRecords = getDeletionTaskRecords(record);
+    if (!taskRecords.length) {
       finalizeDeletion(undoId);
       return;
     }
 
-    const restoreIndex = getRestoredTaskIndex(record);
-    tasks.splice(restoreIndex, 0, record.task);
+    const restorableRecords = taskRecords
+      .filter(item => !tasks.some(task => task.id === item.task.id))
+      .sort((a, b) => a.index - b.index);
+
+    restorableRecords.forEach(item => {
+      const restoreIndex = getRestoredTaskIndex({
+        task: item.task,
+        index: item.index,
+        previousId: item.previousId,
+        nextId: item.nextId,
+      });
+      tasks.splice(restoreIndex, 0, item.task);
+      removeFromRecentlyDeleted(item.task.id);
+    });
+
+    if (restorableRecords.length) {
+      playUndoSound();
+    }
+
     pendingDeletions = pendingDeletions.filter(item => item.undoId !== undoId);
-    removeFromRecentlyDeleted(record.task.id);
     window.clearTimeout(undoTimers.get(undoId));
     undoTimers.delete(undoId);
     removeUndoToast(undoId);
@@ -835,14 +1015,63 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function toggleTask(id) {
-    tasks = tasks.map(task =>
-      task.id === Number(id) ? { ...task, completed: !task.completed } : task
+    const taskId = Number(id);
+    const task = tasks.find(item => item.id === taskId);
+    if (!task) return;
+
+    const nextCompleted = !task.completed;
+    tasks = tasks.map(item =>
+      item.id === taskId ? { ...item, completed: nextCompleted } : item
     );
     saveTasks();
-    playPopSound(); // تشغيل الصوت عند إتمام المهمة
+    if (nextCompleted) {
+      playTaskCompletedSound();
+    } else {
+      playTaskUncompletedSound();
+    }
 
     updateUI();
   }
+
+  function bulkDeleteTasks(ids) {
+    const idSet = new Set((Array.isArray(ids) ? ids : [])
+      .map(id => Number(id))
+      .filter(id => Number.isFinite(id)));
+    if (!idSet.size) return false;
+
+    const taskRecords = [];
+    tasks.forEach((task, index) => {
+      if (!idSet.has(task.id)) return;
+      taskRecords.push({
+        task,
+        index,
+        previousId: tasks[index - 1]?.id ?? null,
+        nextId: tasks[index + 1]?.id ?? null,
+      });
+    });
+    if (!taskRecords.length) return false;
+
+    const deletedIds = new Set(taskRecords.map(item => item.task.id));
+    tasks = tasks.filter(task => !deletedIds.has(task.id));
+    taskRecords.forEach(item => addToRecentlyDeleted(item.task));
+
+    const record = {
+      undoId: `${Date.now()}-${Math.random()}`,
+      tasks: taskRecords,
+      expiresAt: Date.now() + UNDO_DURATION_MS,
+    };
+    pendingDeletions.push(record);
+    saveTasks();
+    savePendingDeletions();
+    playDeleteSound();
+    updateUI();
+    showUndoToast(record);
+    scheduleDeletionExpiry(record);
+    return true;
+  }
+
+  window.bulkDeleteTasks = bulkDeleteTasks;
+  window.deleteTasksBulk = bulkDeleteTasks;
 
   function deleteTask(id) {
     const taskIndex = tasks.findIndex(item => item.id === Number(id));
@@ -1019,6 +1248,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   taskList.addEventListener('click', event => {
+    const completedToggle = event.target.closest('.completed-section-toggle');
+    if (completedToggle) {
+      completedTasksExpanded = !completedTasksExpanded;
+      renderTasks();
+      return;
+    }
+
     const button = event.target.closest('button');
     if (!button) return;
 
