@@ -867,6 +867,48 @@ document.addEventListener('DOMContentLoaded', () => {
     return [];
   }
 
+  function mergePendingDeletion(record, orderBeforeDeletion) {
+    const combinedRecords = [];
+    const seenTaskIds = new Set();
+
+    pendingDeletions.forEach(existing => {
+      getDeletionTaskRecords(existing).forEach(item => {
+        if (!seenTaskIds.has(item.task.id)) {
+          seenTaskIds.add(item.task.id);
+          combinedRecords.push(item);
+        }
+      });
+      window.clearTimeout(undoTimers.get(existing.undoId));
+      undoTimers.delete(existing.undoId);
+    });
+
+    getDeletionTaskRecords(record).forEach(item => {
+      if (!seenTaskIds.has(item.task.id)) {
+        seenTaskIds.add(item.task.id);
+        combinedRecords.push(item);
+      }
+    });
+
+    const undoId = pendingDeletions.length
+      ? pendingDeletions[0].undoId
+      : `${Date.now()}-${Math.random()}`;
+
+    const activeRecord = {
+      undoId,
+      tasks: combinedRecords,
+      orderIds: pendingDeletions[0]?.orderIds
+        || (Array.isArray(orderBeforeDeletion)
+          ? orderBeforeDeletion
+          : []),
+      expiresAt: Date.now() + UNDO_DURATION_MS,
+    };
+
+    pendingDeletions = [activeRecord];
+    savePendingDeletions();
+    showUndoToast(activeRecord);
+    scheduleDeletionExpiry(activeRecord);
+  }
+
   function removeUndoToast(undoId) {
     const toast = undoToasts.get(undoId);
     if (toast) {
@@ -879,14 +921,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showUndoToast(record) {
-    if (undoToasts.has(record.undoId)) return;
+    const taskCount = getDeletionTaskRecords(record).length;
+    const existingToast = undoToasts.get(record.undoId);
+    if (existingToast) {
+      const message = existingToast.querySelector('span');
+      if (message) {
+        message.textContent = taskCount === 1
+          ? '1 task deleted'
+          : `${taskCount} tasks deleted`;
+      }
+      return;
+    }
 
     const toast = document.createElement('div');
     toast.className = 'undo-toast';
     toast.setAttribute('role', 'status');
 
     const message = document.createElement('span');
-    const taskCount = getDeletionTaskRecords(record).length;
     message.textContent = taskCount === 1
       ? '1 task deleted'
       : `${taskCount} tasks deleted`;
@@ -951,15 +1002,26 @@ document.addEventListener('DOMContentLoaded', () => {
       .sort((a, b) => a.index - b.index);
 
     restorableRecords.forEach(item => {
-      const restoreIndex = getRestoredTaskIndex({
-        task: item.task,
-        index: item.index,
-        previousId: item.previousId,
-        nextId: item.nextId,
-      });
+      const restoreIndex = Math.max(0, Math.min(item.index, tasks.length));
       tasks.splice(restoreIndex, 0, item.task);
       removeFromRecentlyDeleted(item.task.id);
     });
+
+    if (Array.isArray(record.orderIds) && record.orderIds.length) {
+      const taskMap = new Map(tasks.map(task => [task.id, task]));
+      const orderedTasks = [];
+
+      record.orderIds.forEach(taskId => {
+        const task = taskMap.get(taskId);
+        if (task) {
+          orderedTasks.push(task);
+          taskMap.delete(taskId);
+        }
+      });
+
+      taskMap.forEach(task => orderedTasks.push(task));
+      tasks = orderedTasks;
+    }
 
     if (restorableRecords.length) {
       playUndoSound();
@@ -1051,6 +1113,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     if (!taskRecords.length) return false;
 
+    const orderBeforeDeletion = tasks.map(task => task.id);
     const deletedIds = new Set(taskRecords.map(item => item.task.id));
     tasks = tasks.filter(task => !deletedIds.has(task.id));
     taskRecords.forEach(item => addToRecentlyDeleted(item.task));
@@ -1060,13 +1123,10 @@ document.addEventListener('DOMContentLoaded', () => {
       tasks: taskRecords,
       expiresAt: Date.now() + UNDO_DURATION_MS,
     };
-    pendingDeletions.push(record);
     saveTasks();
-    savePendingDeletions();
     playDeleteSound();
     updateUI();
-    showUndoToast(record);
-    scheduleDeletionExpiry(record);
+    mergePendingDeletion(record, orderBeforeDeletion);
     return true;
   }
 
@@ -1102,15 +1162,13 @@ document.addEventListener('DOMContentLoaded', () => {
       expiresAt: Date.now() + UNDO_DURATION_MS,
     };
 
+    const orderBeforeDeletion = tasks.map(task => task.id);
     tasks = tasks.filter(item => item.id !== Number(id));
-    pendingDeletions.push(record);
     addToRecentlyDeleted(task);
     saveTasks();
-    savePendingDeletions();
     playDeleteSound();
     updateUI();
-    showUndoToast(record);
-    scheduleDeletionExpiry(record);
+    mergePendingDeletion(record, orderBeforeDeletion);
 
     if (anchor && oldTop !== undefined) {
       const anchorId = anchor.querySelector('[data-id]')?.dataset.id;
