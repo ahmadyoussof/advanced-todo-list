@@ -107,5 +107,27 @@
     </div>
 
     <script src="script.js?v=202612040134"></script>
+    <script>
+      if (
+        navigator.storage &&
+        typeof navigator.storage.persist === 'function'
+      ) {
+        try {
+          navigator.storage.persist().catch(() => {});
+        } catch (error) {
+          console.warn('Unable to request persistent storage:', error);
+        }
+      }
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker
+            .register('./service-worker.js')
+            .catch(error => {
+              console.error('Unable to register service worker:', error);
+            });
+        });
+      }
+    </script>
   </body>
 </html>
