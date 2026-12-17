@@ -153,7 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new URL('./undo sound.mp3', document.baseURI).href
   );
   undoAudio.preload = 'auto';
-  undoAudio.volume = 0.8;
+undoAudio.volume = 1;
 
   const taskCompletedAudio = new Audio(
     new URL('./task completed sound.mp3', document.baseURI).href
