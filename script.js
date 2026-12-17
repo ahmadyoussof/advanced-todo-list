@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingDeletions = loadPendingDeletions();
   let recentlyDeleted = loadRecentlyDeleted();
   let currentFilter = 'all';
-  let completedTasksExpanded = true;
+  let completedTasksExpanded = false;
   const undoTimers = new Map();
   const undoToasts = new Map();
   const undoToastContainer = document.createElement('div');
@@ -800,7 +800,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeTasks = filteredTasks.filter(task => !task.completed);
     const completedTasks = filteredTasks.filter(task => task.completed);
     taskList.innerHTML = `
-      ${activeTasks.length ? activeTasks.map(taskMarkup).join('') : ''}
       ${completedTasks.length ? `
         <button type="button" class="completed-section-toggle" aria-expanded="${completedTasksExpanded}">
           <span>Completed Tasks</span>
@@ -810,6 +809,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ${completedTasks.map(taskMarkup).join('')}
         </div>
       ` : ''}
+      ${activeTasks.length ? activeTasks.map(taskMarkup).join('') : ''}
     `;
   }
 
