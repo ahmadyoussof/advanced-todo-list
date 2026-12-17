@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = 'advanced-todo-list-shell-';
 // Increment this version whenever an app-shell file changes.
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SCOPE_URL = new URL('./', self.registration.scope);
 const APP_INDEX_URL = new URL('index.html', APP_SCOPE_URL).href;
 const NETWORK_FIRST_ASSETS = new Set([
@@ -28,7 +28,9 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     try {
       const cache = await caches.open(CACHE_NAME);
-      await cache.addAll(PRECACHE_URLS);
+      await cache.addAll(
+        PRECACHE_URLS.map(url => new Request(url, { cache: 'reload' }))
+      );
     } catch (error) {
       await caches.delete(CACHE_NAME);
       throw error;
@@ -39,13 +41,47 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const cacheNames = await caches.keys();
+    const hasPreviousVersion = cacheNames.some(
+      name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME
+    );
     await Promise.all(
       cacheNames
         .filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
         .map(name => caches.delete(name))
     );
     await self.clients.claim();
+
+    if (hasPreviousVersion) {
+      const scopePath = new URL(self.registration.scope).pathname;
+      const clients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      clients
+        .filter(client => new URL(client.url).pathname.startsWith(scopePath))
+        .forEach(client => {
+          client.postMessage({
+            type: 'APP_UPDATE_ACTIVATED',
+            version: CACHE_NAME,
+          });
+        });
+    }
   })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'SKIP_WAITING') return;
+
+  const waitingWorker = self.registration.waiting;
+  if (
+    !waitingWorker ||
+    waitingWorker.scriptURL !== self.location.href ||
+    waitingWorker.state !== 'installed'
+  ) {
+    return;
+  }
+
+  event.waitUntil(self.skipWaiting());
 });
 
 async function fetchNavigationNetworkFirst(request) {
