@@ -106,6 +106,16 @@
       <footer class="copyright">© 2026 Ahmad Studios. All rights reserved.</footer>
     </div>
 
+    <aside id="serviceWorkerUpdateNotice" class="sw-update-notice" role="status" aria-live="polite" hidden>
+      <p class="sw-update-message">
+        A new version is ready. Updating reloads this tab and other open tabs.
+      </p>
+      <div class="sw-update-actions">
+        <button id="serviceWorkerUpdateNow" class="sw-update-install" type="button">Update now</button>
+        <button id="serviceWorkerUpdateLater" class="sw-update-dismiss" type="button">Later</button>
+      </div>
+    </aside>
+
     <script src="script.js?v=202612040134"></script>
     <script>
       if (
@@ -120,9 +130,144 @@
       }
 
       if ('serviceWorker' in navigator) {
+        const updateNotice = document.getElementById('serviceWorkerUpdateNotice');
+        const updateNowButton = document.getElementById('serviceWorkerUpdateNow');
+        const updateLaterButton = document.getElementById('serviceWorkerUpdateLater');
+        const reloadVersionKey = 'advanced_todo_sw_reload_version';
+        let registration = null;
+        let waitingWorker = null;
+        let hadControllerAtStartup = Boolean(navigator.serviceWorker.controller);
+        let controllerChangedForUpdate = false;
+        let pendingUpdateVersion = null;
+        let reloadStartedVersion = null;
+
+        function reloadOnceForVersion(version) {
+          if (
+            !version ||
+            reloadStartedVersion === version ||
+            !hadControllerAtStartup ||
+            !controllerChangedForUpdate
+          ) {
+            return;
+          }
+
+          try {
+            if (sessionStorage.getItem(reloadVersionKey) === version) {
+              reloadStartedVersion = version;
+              updateNotice.hidden = true;
+              return;
+            }
+            sessionStorage.setItem(reloadVersionKey, version);
+          } catch (error) {
+            console.warn('Unable to store the Service Worker reload marker:', error);
+          }
+
+          reloadStartedVersion = version;
+          updateNotice.hidden = true;
+          window.location.reload();
+        }
+
+        function showWaitingWorker() {
+          if (
+            !registration ||
+            !registration.waiting ||
+            !navigator.serviceWorker.controller
+          ) {
+            return;
+          }
+
+          waitingWorker = registration.waiting;
+          updateNowButton.disabled = false;
+          updateNotice.hidden = false;
+        }
+
+        function watchInstallingWorker() {
+          if (!registration || !registration.installing) {
+            showWaitingWorker();
+            return;
+          }
+
+          const installingWorker = registration.installing;
+          installingWorker.addEventListener('statechange', () => {
+            if (installingWorker.state === 'installed') {
+              showWaitingWorker();
+            } else if (
+              installingWorker.state === 'redundant' &&
+              waitingWorker === installingWorker
+            ) {
+              waitingWorker = null;
+              updateNotice.hidden = true;
+              updateNowButton.disabled = false;
+            }
+          });
+        }
+
+        function checkForUpdates() {
+          if (!registration) return;
+          registration.update().catch(error => {
+            console.warn('Unable to check for Service Worker updates:', error);
+          });
+        }
+
+        updateNowButton.addEventListener('click', () => {
+          if (!waitingWorker || waitingWorker.state !== 'installed') {
+            updateNotice.hidden = true;
+            waitingWorker = null;
+            return;
+          }
+
+          updateNowButton.disabled = true;
+          try {
+            waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+          } catch (error) {
+            updateNowButton.disabled = false;
+            console.error('Unable to request the Service Worker update:', error);
+          }
+        });
+
+        updateLaterButton.addEventListener('click', () => {
+          updateNotice.hidden = true;
+        });
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadControllerAtStartup) {
+            hadControllerAtStartup = Boolean(navigator.serviceWorker.controller);
+            return;
+          }
+
+          controllerChangedForUpdate = true;
+          reloadOnceForVersion(pendingUpdateVersion);
+        });
+
+        navigator.serviceWorker.addEventListener('message', event => {
+          if (
+            event.data?.type !== 'APP_UPDATE_ACTIVATED' ||
+            typeof event.data.version !== 'string'
+          ) {
+            return;
+          }
+
+          pendingUpdateVersion = event.data.version;
+          if (waitingWorker) {
+            waitingWorker = null;
+            updateNotice.hidden = true;
+          }
+          reloadOnceForVersion(pendingUpdateVersion);
+        });
+
         window.addEventListener('load', () => {
           navigator.serviceWorker
-            .register('./service-worker.js')
+            .register('./service-worker.js', { updateViaCache: 'none' })
+            .then(serviceWorkerRegistration => {
+              registration = serviceWorkerRegistration;
+              registration.addEventListener('updatefound', watchInstallingWorker);
+              watchInstallingWorker();
+
+              window.setInterval(checkForUpdates, 5 * 60 * 1000);
+              document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) checkForUpdates();
+              });
+            })
             .catch(error => {
               console.error('Unable to register service worker:', error);
             });
