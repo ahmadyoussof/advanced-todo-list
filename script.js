@@ -404,6 +404,10 @@ document.addEventListener('DOMContentLoaded', () => {
         <button type="button" class="settings-back-button">‹ Back to Settings</button>
         <div class="settings-section recently-deleted-section">
           <h3>Recently Deleted</h3>
+          <div class="recently-deleted-actions recently-deleted-bulk-actions">
+            <button type="button" class="recently-deleted-restore recently-deleted-restore-all">Restore All</button>
+            <button type="button" class="recently-deleted-permanent recently-deleted-delete-all">Permanently Delete All</button>
+          </div>
           <div class="recently-deleted-list"></div>
         </div>
       </div>
@@ -418,6 +422,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const recentlyDeletedView = menu.querySelector('[data-settings-subview="recently-deleted"]');
     const soundCategoryButton = menu.querySelector('[data-settings-view="sound"]');
     const recentlyDeletedCategoryButton = menu.querySelector('[data-settings-view="recently-deleted"]');
+    const restoreAllRecentlyDeletedButton = menu.querySelector('.recently-deleted-restore-all');
+    const deleteAllRecentlyDeletedButton = menu.querySelector('.recently-deleted-delete-all');
     const backButtons = menu.querySelectorAll('.settings-back-button');
     const durationSelect = menu.querySelector('#muteDuration');
     const customWrap = menu.querySelector('.custom-duration-wrap');
@@ -440,6 +446,9 @@ document.addEventListener('DOMContentLoaded', () => {
       menu.querySelector('.settings-header h2').textContent = 'Recently Deleted';
       renderRecentlyDeleted();
     });
+
+    restoreAllRecentlyDeletedButton.addEventListener('click', restoreAllRecentlyDeleted);
+    deleteAllRecentlyDeletedButton.addEventListener('click', permanentlyDeleteAllRecentlyDeleted);
 
     backButtons.forEach(button => {
       button.addEventListener('click', () => {
@@ -533,6 +542,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const list = settingsMenu.querySelector('.recently-deleted-list');
     if (!list) return;
 
+    const restoreAllButton = settingsMenu.querySelector('.recently-deleted-restore-all');
+    const deleteAllButton = settingsMenu.querySelector('.recently-deleted-delete-all');
+    const hasRecentlyDeleted = recentlyDeleted.length > 0;
+    restoreAllButton.disabled = !hasRecentlyDeleted;
+    deleteAllButton.disabled = !hasRecentlyDeleted;
+
     if (!recentlyDeleted.length) {
       list.innerHTML = '<p class="recently-deleted-empty">Recently Deleted is empty.</p>';
       return;
@@ -573,16 +588,42 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!record) return;
         if (!window.confirm('Are you sure you want to permanently delete this task?')) return;
 
-        removeTaskFromPendingDeletion(taskId);
-
-        recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
-        saveRecentlyDeleted();
+        permanentlyDeleteRecentlyDeletedTask(taskId);
         renderRecentlyDeleted();
       });
     });
   }
 
-  function restoreRecentlyDeletedTask(taskId) {
+  function restoreAllRecentlyDeleted() {
+    if (!recentlyDeleted.length) return;
+
+    const taskIds = recentlyDeleted.map(record => record.task.id);
+    taskIds.forEach(taskId => restoreRecentlyDeletedTask(taskId, false));
+    updateUI();
+    renderRecentlyDeleted();
+  }
+
+  function permanentlyDeleteAllRecentlyDeleted() {
+    if (!recentlyDeleted.length) return;
+    if (!window.confirm(
+      'Permanently delete all tasks in Recently Deleted? This action cannot be undone.'
+    )) return;
+
+    const taskIds = recentlyDeleted.map(record => record.task.id);
+    taskIds.forEach(permanentlyDeleteRecentlyDeletedTask);
+    renderRecentlyDeleted();
+  }
+
+  function permanentlyDeleteRecentlyDeletedTask(taskId) {
+    const record = recentlyDeleted.find(item => item.task.id === taskId);
+    if (!record) return;
+
+    removeTaskFromPendingDeletion(taskId);
+    recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
+    saveRecentlyDeleted();
+  }
+
+  function restoreRecentlyDeletedTask(taskId, updateDisplay = true) {
     const record = recentlyDeleted.find(item => item.task.id === taskId);
     if (!record) return;
 
@@ -597,6 +638,8 @@ document.addEventListener('DOMContentLoaded', () => {
     recentlyDeleted = recentlyDeleted.filter(item => item.task.id !== taskId);
     saveTasks();
     saveRecentlyDeleted();
+    if (!updateDisplay) return;
+
     updateUI();
     renderRecentlyDeleted();
   }
@@ -805,7 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span>Completed Tasks</span>
           <span class="completed-section-arrow">${completedTasksExpanded ? '▲' : '▼'}</span>
         </button>
-        <div class="completed-task-list" ${completedTasksExpanded ? '' : 'hidden'}>
+        <div class="completed-task-list ${activeTasks.length ? 'completed-task-list-separated' : ''}" ${completedTasksExpanded ? '' : 'hidden'}>
           ${completedTasks.map(taskMarkup).join('')}
         </div>
       ` : ''}
