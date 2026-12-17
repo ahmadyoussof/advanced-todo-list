@@ -2,8 +2,13 @@
 
 const CACHE_PREFIX = 'advanced-todo-list-shell-';
 // Increment this version whenever an app-shell file changes.
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SCOPE_URL = new URL('./', self.registration.scope);
+const APP_INDEX_URL = new URL('index.html', APP_SCOPE_URL).href;
+const NETWORK_FIRST_ASSETS = new Set([
+  new URL('style.css', APP_SCOPE_URL).href,
+  new URL('script.js', APP_SCOPE_URL).href,
+]);
 const APP_FILES = [
   'index.html',
   'style.css',
@@ -47,38 +52,60 @@ async function fetchNavigationNetworkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
 
   try {
-    const networkResponse = await fetch(request);
-    const cachedIndex = await cache.match(
-      new URL('index.html', APP_SCOPE_URL).href
-    );
-
-    if (networkResponse.ok && cachedIndex) {
-      const [networkHtml, cachedHtml] = await Promise.all([
-        networkResponse.clone().text(),
-        cachedIndex.clone().text(),
-      ]);
-      if (networkHtml !== cachedHtml) return cachedIndex;
+    const networkResponse = await fetch(request, { cache: 'no-cache' });
+    if (networkResponse.ok) {
+      const cacheUrls = new Set([APP_INDEX_URL, getCacheUrl(request)]);
+      try {
+        await Promise.all(
+          [...cacheUrls].map(url => cache.put(url, networkResponse.clone()))
+        );
+      } catch (error) {
+        console.error('Unable to update the cached page:', error);
+      }
     }
-
     return networkResponse;
   } catch (error) {
-    const cachedResponse = await cache.match(request, { ignoreSearch: true });
+    const cachedResponse = await cache.match(getCacheUrl(request));
     if (cachedResponse) return cachedResponse;
 
-    const cachedIndex = await cache.match(
-      new URL('index.html', APP_SCOPE_URL).href
-    );
+    const cachedIndex = await cache.match(APP_INDEX_URL);
     if (cachedIndex) return cachedIndex;
 
     throw error;
   }
 }
 
+function getCacheUrl(request) {
+  const url = new URL(request.url);
+  url.search = '';
+  url.hash = '';
+  return url.href;
+}
+
 async function fetchStaticAsset(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cachedResponse = await cache.match(request, { ignoreSearch: true });
-  if (cachedResponse) return cachedResponse;
-  return fetch(request);
+  const cacheUrl = getCacheUrl(request);
+
+  if (!NETWORK_FIRST_ASSETS.has(cacheUrl)) {
+    const cachedResponse = await cache.match(cacheUrl);
+    if (cachedResponse) return cachedResponse;
+  }
+
+  try {
+    const networkResponse = await fetch(request, { cache: 'no-cache' });
+    if (networkResponse.ok) {
+      try {
+        await cache.put(cacheUrl, networkResponse.clone());
+      } catch (error) {
+        console.error('Unable to update the cached asset:', error);
+      }
+    }
+    return networkResponse;
+  } catch (error) {
+    const cachedResponse = await cache.match(cacheUrl);
+    if (cachedResponse) return cachedResponse;
+    throw error;
+  }
 }
 
 self.addEventListener('fetch', event => {
