@@ -286,6 +286,11 @@ h1 {
   font-weight: 700;
 }
 
+.recently-deleted-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .recently-deleted-restore {
   color: white;
   background: var(--accent);
@@ -562,6 +567,12 @@ input[type="date"] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.completed-task-list-separated {
+  padding-bottom: 7px;
+  margin-bottom: -7px;
+  border-bottom: 1px solid var(--muted);
 }
 
 .completed-task-list[hidden] {
