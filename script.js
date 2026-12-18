@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const dueDateInput = document.getElementById('dueDateInput');
   const addTaskBtn = document.getElementById('addTaskBtn');
   const taskList = document.getElementById('taskList');
+  const recentlyDeletedPage = document.getElementById('recentlyDeletedPage');
   const searchInput = document.getElementById('searchInput');
   const filterBtns = document.querySelectorAll('.filter-btn');
   const themeToggle = document.getElementById('themeToggle');
@@ -153,7 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new URL('./undo sound.mp3', document.baseURI).href
   );
   undoAudio.preload = 'auto';
-undoAudio.volume = 1;
+  undoAudio.volume = 1;
 
   const taskCompletedAudio = new Audio(
     new URL('./task completed sound.mp3', document.baseURI).href
@@ -400,17 +401,6 @@ undoAudio.volume = 1;
           </div>
         </div>
       </div>
-      <div class="settings-subview" data-settings-subview="recently-deleted" hidden>
-        <button type="button" class="settings-back-button">‹ Back to Settings</button>
-        <div class="settings-section recently-deleted-section">
-          <h3>Recently Deleted</h3>
-          <div class="recently-deleted-actions recently-deleted-bulk-actions">
-            <button type="button" class="recently-deleted-restore recently-deleted-restore-all">Restore All</button>
-            <button type="button" class="recently-deleted-permanent recently-deleted-delete-all">Permanently Delete All</button>
-          </div>
-          <div class="recently-deleted-list"></div>
-        </div>
-      </div>
     `;
 
     document.body.appendChild(menu);
@@ -419,11 +409,8 @@ undoAudio.volume = 1;
     const closeButton = menu.querySelector('.settings-close');
     const mainView = menu.querySelector('.settings-main-view');
     const soundView = menu.querySelector('[data-settings-subview="sound"]');
-    const recentlyDeletedView = menu.querySelector('[data-settings-subview="recently-deleted"]');
     const soundCategoryButton = menu.querySelector('[data-settings-view="sound"]');
     const recentlyDeletedCategoryButton = menu.querySelector('[data-settings-view="recently-deleted"]');
-    const restoreAllRecentlyDeletedButton = menu.querySelector('.recently-deleted-restore-all');
-    const deleteAllRecentlyDeletedButton = menu.querySelector('.recently-deleted-delete-all');
     const backButtons = menu.querySelectorAll('.settings-back-button');
     const durationSelect = menu.querySelector('#muteDuration');
     const customWrap = menu.querySelector('.custom-duration-wrap');
@@ -441,19 +428,14 @@ undoAudio.volume = 1;
     });
 
     recentlyDeletedCategoryButton.addEventListener('click', () => {
-      mainView.hidden = true;
-      recentlyDeletedView.hidden = false;
-      menu.querySelector('.settings-header h2').textContent = 'Recently Deleted';
-      renderRecentlyDeleted();
+      const recentlyDeletedUrl = new URL('index.html', document.baseURI);
+      recentlyDeletedUrl.searchParams.set('view', 'recently-deleted');
+      window.location.href = recentlyDeletedUrl.href;
     });
-
-    restoreAllRecentlyDeletedButton.addEventListener('click', restoreAllRecentlyDeleted);
-    deleteAllRecentlyDeletedButton.addEventListener('click', permanentlyDeleteAllRecentlyDeleted);
 
     backButtons.forEach(button => {
       button.addEventListener('click', () => {
         soundView.hidden = true;
-        recentlyDeletedView.hidden = true;
         mainView.hidden = false;
         menu.querySelector('.settings-header h2').textContent = 'Settings';
       });
@@ -537,13 +519,9 @@ undoAudio.volume = 1;
   }
 
   function renderRecentlyDeleted() {
-    if (!settingsMenu) return;
-
-    const list = settingsMenu.querySelector('.recently-deleted-list');
-    if (!list) return;
-
-    const restoreAllButton = settingsMenu.querySelector('.recently-deleted-restore-all');
-    const deleteAllButton = settingsMenu.querySelector('.recently-deleted-delete-all');
+    const list = recentlyDeletedPage.querySelector('.recently-deleted-list');
+    const restoreAllButton = recentlyDeletedPage.querySelector('.recently-deleted-restore-all');
+    const deleteAllButton = recentlyDeletedPage.querySelector('.recently-deleted-delete-all');
     const hasRecentlyDeleted = recentlyDeleted.length > 0;
     restoreAllButton.disabled = !hasRecentlyDeleted;
     deleteAllButton.disabled = !hasRecentlyDeleted;
@@ -654,11 +632,9 @@ undoAudio.volume = 1;
     if (!settingsMenu) return;
     const mainView = settingsMenu.querySelector('.settings-main-view');
     const soundView = settingsMenu.querySelector('[data-settings-subview="sound"]');
-    const recentlyDeletedView = settingsMenu.querySelector('[data-settings-subview="recently-deleted"]');
-    if (mainView && soundView && recentlyDeletedView) {
+    if (mainView && soundView) {
       mainView.hidden = false;
       soundView.hidden = true;
-      recentlyDeletedView.hidden = true;
       settingsMenu.querySelector('.settings-header h2').textContent = 'Settings';
     }
     settingsMenu.hidden = true;
@@ -1386,6 +1362,11 @@ undoAudio.volume = 1;
     }
   });
 
+  recentlyDeletedPage.querySelector('.recently-deleted-restore-all')
+    .addEventListener('click', restoreAllRecentlyDeleted);
+  recentlyDeletedPage.querySelector('.recently-deleted-delete-all')
+    .addEventListener('click', permanentlyDeleteAllRecentlyDeleted);
+
   document.addEventListener('click', event => {
     if (
       settingsMenu &&
@@ -1412,6 +1393,7 @@ undoAudio.volume = 1;
     if (isSoundMuted()) updateSoundStatus();
   }, 1000);
   updateUI();
+  renderRecentlyDeleted();
   restorePendingDeletions();
 
   document.addEventListener('visibilitychange', () => {
