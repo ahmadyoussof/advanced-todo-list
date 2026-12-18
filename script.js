@@ -6,6 +6,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const SOUND_SETTINGS_KEY = 'advanced_todo_sound_settings_v1';
   const UNDO_DURATION_MS = 5000;
 
+  const selectionPanel = document.getElementById('selectionPanel');
+  const selectionHint = document.getElementById('selectionHint');
+  const exitMultiSelectModeButton = document.getElementById('exitMultiSelectMode');
+  const multiSelectControls = document.getElementById('multiSelectControls');
+  const selectedTaskCount = document.getElementById('selectedTaskCount');
+  const selectAllTasksButton = document.getElementById('selectAllTasks');
+  const clearTaskSelectionButton = document.getElementById('clearTaskSelection');
+  const bulkTaskActions = document.getElementById('bulkTaskActions');
+  const deleteSelectedTasksButton = document.getElementById('deleteSelectedTasks');
+  const completeSelectedTasksButton = document.getElementById('completeSelectedTasks');
+  const uncompleteSelectedTasksButton = document.getElementById('uncompleteSelectedTasks');
+  const selectionFeedback = document.getElementById('selectionFeedback');
   const taskInput = document.getElementById('taskInput');
   const categorySelect = document.getElementById('categorySelect');
   const prioritySelect = document.getElementById('prioritySelect');
@@ -28,6 +40,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let recentlyDeleted = loadRecentlyDeleted();
   let currentFilter = 'all';
   let completedTasksExpanded = false;
+  let multiSelectMode = false;
+  const selectedTaskIds = new Set();
+  let selectionLongPressTimer = null;
+  let selectionLongPressPointerId = null;
+  let selectionLongPressStartX = 0;
+  let selectionLongPressStartY = 0;
+  let selectionFeedbackTimer = null;
   const undoTimers = new Map();
   const undoToasts = new Map();
   const undoToastContainer = document.createElement('div');
@@ -743,6 +762,111 @@ document.addEventListener('DOMContentLoaded', () => {
     progressText.textContent = `${percent}%`;
   }
 
+  function updateSelectionControls() {
+    selectionPanel.hidden = !multiSelectMode;
+    selectionHint.hidden = multiSelectMode;
+    exitMultiSelectModeButton.hidden = !multiSelectMode;
+    multiSelectControls.hidden = !multiSelectMode;
+    selectedTaskCount.hidden = !multiSelectMode;
+    selectedTaskCount.textContent = `${selectedTaskIds.size} selected`;
+    selectAllTasksButton.disabled = getFilteredTasks().length === 0;
+    clearTaskSelectionButton.disabled = selectedTaskIds.size === 0;
+    bulkTaskActions.hidden = !multiSelectMode || selectedTaskIds.size === 0;
+  }
+
+  function cancelSelectionLongPress(event) {
+    if (selectionLongPressPointerId === null || event.pointerId !== selectionLongPressPointerId) return;
+
+    if (selectionLongPressTimer) window.clearTimeout(selectionLongPressTimer);
+    selectionLongPressTimer = null;
+    selectionLongPressPointerId = null;
+  }
+
+  function handleSelectionLongPressMove(event) {
+    if (selectionLongPressPointerId !== event.pointerId) return;
+
+    const distance = Math.hypot(
+      event.clientX - selectionLongPressStartX,
+      event.clientY - selectionLongPressStartY
+    );
+    if (distance > 10) cancelSelectionLongPress(event);
+  }
+
+  function startSelectionLongPress(event) {
+    if (!event.isPrimary || event.button !== 0) return;
+
+    const taskItem = event.target.closest('.task-item');
+    if (!taskItem || event.target.closest('button, input, a')) return;
+
+    const taskId = Number(taskItem.dataset.id);
+    if (!Number.isFinite(taskId)) return;
+
+    if (selectionLongPressTimer) window.clearTimeout(selectionLongPressTimer);
+    selectionLongPressPointerId = event.pointerId;
+    selectionLongPressStartX = event.clientX;
+    selectionLongPressStartY = event.clientY;
+    selectionLongPressTimer = window.setTimeout(() => {
+      selectionLongPressTimer = null;
+      selectionLongPressPointerId = null;
+      if (!getFilteredTasks().some(task => task.id === taskId)) return;
+
+      if (!multiSelectMode) {
+        multiSelectMode = true;
+        selectedTaskIds.clear();
+      }
+      selectedTaskIds.add(taskId);
+      clearSelectionFeedback();
+      renderTasks();
+    }, 500);
+  }
+
+  function clearSelectionFeedback() {
+    if (selectionFeedbackTimer) window.clearTimeout(selectionFeedbackTimer);
+    selectionFeedbackTimer = null;
+    selectionFeedback.textContent = '';
+    selectionFeedback.hidden = true;
+  }
+
+  function showSelectionFeedback(message) {
+    clearSelectionFeedback();
+    selectionFeedback.textContent = message;
+    selectionFeedback.hidden = false;
+    selectionFeedbackTimer = window.setTimeout(clearSelectionFeedback, 5000);
+  }
+
+  function setSelectedTasksCompletion(completed) {
+    const selectedTasks = tasks.filter(task => selectedTaskIds.has(task.id));
+    const tasksToUpdate = selectedTasks.filter(task => task.completed !== completed);
+
+    tasksToUpdate.forEach(task => toggleTask(task.id));
+    selectedTaskIds.clear();
+    updateUI();
+
+    const stateLabel = completed ? 'completed' : 'uncompleted';
+    showSelectionFeedback(
+      tasksToUpdate.length
+        ? `${tasksToUpdate.length} task${tasksToUpdate.length === 1 ? '' : 's'} marked as ${stateLabel}.`
+        : 'The selected tasks already have that status.'
+    );
+  }
+
+  function deleteSelectedTasks() {
+    const taskIds = tasks
+      .filter(task => selectedTaskIds.has(task.id))
+      .map(task => task.id);
+    if (!taskIds.length) return;
+
+    selectedTaskIds.clear();
+    clearSelectionFeedback();
+    updateSelectionControls();
+
+    if (bulkDeleteTasks(taskIds)) {
+      showSelectionFeedback(
+        `${taskIds.length} task${taskIds.length === 1 ? '' : 's'} moved to Recently Deleted.`
+      );
+    }
+  }
+
   function getFilteredTasks() {
     const searchTerm = searchInput.value.trim().toLowerCase();
 
@@ -768,6 +892,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderTasks() {
+    const existingTaskIds = new Set(tasks.map(task => task.id));
+    selectedTaskIds.forEach(taskId => {
+      if (!existingTaskIds.has(taskId)) selectedTaskIds.delete(taskId);
+    });
+
     const filteredTasks = getFilteredTasks();
 
     if (!filteredTasks.length) {
@@ -776,12 +905,22 @@ document.addEventListener('DOMContentLoaded', () => {
           No tasks found. Add a new task to get started.
         </div>
       `;
+      updateSelectionControls();
       return;
     }
 
     const taskMarkup = task => `
-      <div class="task-item ${task.completed ? 'completed' : ''}">
+      <div class="task-item ${task.completed ? 'completed' : ''}" data-id="${task.id}">
         <div class="task-left">
+          ${multiSelectMode ? `
+            <input
+              class="task-select-control"
+              type="checkbox"
+              data-id="${task.id}"
+              aria-label="Select ${escapeHtml(task.text)}"
+              ${selectedTaskIds.has(task.id) ? 'checked' : ''}
+            />
+          ` : ''}
           <button class="checkbox" data-action="toggle" data-id="${task.id}">
             ${task.completed ? '✓' : ''}
           </button>
@@ -813,6 +952,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ${filteredTasks.map(taskMarkup).join('')}
         </div>
       `;
+      updateSelectionControls();
       return;
     }
 
@@ -830,6 +970,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ` : ''}
       ${activeTasks.length ? activeTasks.map(taskMarkup).join('') : ''}
     `;
+    updateSelectionControls();
   }
 
   function updateUI() {
@@ -1053,6 +1194,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveTasks();
     savePendingDeletions();
     updateUI();
+    clearSelectionFeedback();
   }
 
   function restorePendingDeletions() {
@@ -1312,6 +1454,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   searchInput.addEventListener('input', () => {
+    selectedTaskIds.clear();
+    clearSelectionFeedback();
     renderTasks();
   });
 
@@ -1320,9 +1464,16 @@ document.addEventListener('DOMContentLoaded', () => {
       filterBtns.forEach(btn => btn.classList.remove('active'));
       button.classList.add('active');
       currentFilter = button.dataset.filter || 'all';
+      selectedTaskIds.clear();
+      clearSelectionFeedback();
       renderTasks();
     });
   });
+
+  taskList.addEventListener('pointerdown', startSelectionLongPress);
+  document.addEventListener('pointermove', handleSelectionLongPressMove);
+  document.addEventListener('pointerup', cancelSelectionLongPress);
+  document.addEventListener('pointercancel', cancelSelectionLongPress);
 
   taskList.addEventListener('click', event => {
     const completedToggle = event.target.closest('.completed-section-toggle');
@@ -1344,6 +1495,49 @@ document.addEventListener('DOMContentLoaded', () => {
       event.stopPropagation();
       deleteTask(id);
     }
+  });
+
+  taskList.addEventListener('change', event => {
+    const checkbox = event.target.closest('.task-select-control');
+    if (!checkbox) return;
+
+    const taskId = Number(checkbox.dataset.id);
+    if (!tasks.some(task => task.id === taskId)) return;
+
+    clearSelectionFeedback();
+    if (checkbox.checked) {
+      selectedTaskIds.add(taskId);
+    } else {
+      selectedTaskIds.delete(taskId);
+    }
+    updateSelectionControls();
+  });
+
+  exitMultiSelectModeButton.addEventListener('click', () => {
+    multiSelectMode = false;
+    selectedTaskIds.clear();
+    clearSelectionFeedback();
+    renderTasks();
+  });
+
+  selectAllTasksButton.addEventListener('click', () => {
+    getFilteredTasks().forEach(task => selectedTaskIds.add(task.id));
+    clearSelectionFeedback();
+    renderTasks();
+  });
+
+  clearTaskSelectionButton.addEventListener('click', () => {
+    selectedTaskIds.clear();
+    clearSelectionFeedback();
+    renderTasks();
+  });
+
+  deleteSelectedTasksButton.addEventListener('click', deleteSelectedTasks);
+  completeSelectedTasksButton.addEventListener('click', () => {
+    setSelectedTasksCompletion(true);
+  });
+  uncompleteSelectedTasksButton.addEventListener('click', () => {
+    setSelectedTasksCompletion(false);
   });
 
   themeToggle.addEventListener('click', () => {
