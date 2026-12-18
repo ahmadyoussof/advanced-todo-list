@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = 'advanced-todo-list-shell-';
 // Increment this version whenever an app-shell file changes.
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 const APP_SCOPE_URL = new URL('./', self.registration.scope);
 const APP_INDEX_URL = new URL('index.html', APP_SCOPE_URL).href;
 const NETWORK_FIRST_ASSETS = new Set([
