@@ -6,6 +6,11 @@
 
     <title>Advanced To-Do List</title>
 
+    <script>
+      if (new URLSearchParams(window.location.search).get('view') === 'recently-deleted') {
+        document.documentElement.dataset.page = 'recently-deleted';
+      }
+    </script>
     <link rel="stylesheet" href="style.css">
 
     <!-- Google Tag Manager -->
@@ -19,7 +24,7 @@
     </script>
   </head>
   <body>
-    <div class="app">
+    <div id="mainTasksPage" class="app">
       <header class="topbar">
         <div>
           <h1>My Tasks</h1>
@@ -105,6 +110,21 @@
 
       <footer class="copyright">© 2026 Ahmad Studios. All rights reserved.</footer>
     </div>
+
+    <main id="recentlyDeletedPage" class="app">
+      <header class="topbar">
+        <h1>Recently Deleted</h1>
+        <a class="primary-btn recently-deleted-home-link" href="index.html">Back to Tasks</a>
+      </header>
+
+      <section class="recently-deleted-page-section" aria-label="Recently deleted tasks">
+        <div class="recently-deleted-actions recently-deleted-bulk-actions">
+          <button type="button" class="recently-deleted-restore recently-deleted-restore-all">Restore All</button>
+          <button type="button" class="recently-deleted-permanent recently-deleted-delete-all">Permanently Delete All</button>
+        </div>
+        <div class="recently-deleted-list"></div>
+      </section>
+    </main>
 
     <aside id="serviceWorkerUpdateNotice" class="sw-update-notice" role="status" aria-live="polite" hidden>
       <p class="sw-update-message">
