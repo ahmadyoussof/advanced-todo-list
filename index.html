@@ -96,6 +96,34 @@
         </div>
       </section>
 
+      <p id="selectionHint" class="selection-hint">Long-press a task to select it.</p>
+      <section id="selectionPanel" class="selection-panel" aria-label="Multi-select tasks" hidden>
+        <div class="selection-panel-header">
+          <span id="selectedTaskCount" class="selection-count" aria-live="polite" hidden>0 selected</span>
+          <button id="exitMultiSelectMode" class="selection-mode-toggle" type="button" hidden>
+            Exit Selection
+          </button>
+        </div>
+        <div id="multiSelectControls" class="selection-controls" hidden>
+          <div class="selection-options">
+            <button id="selectAllTasks" class="selection-action-button" type="button">Select All</button>
+            <button id="clearTaskSelection" class="selection-action-button" type="button">Clear Selection</button>
+          </div>
+          <div id="bulkTaskActions" class="selection-bulk-actions" hidden>
+            <button id="deleteSelectedTasks" class="selection-action-button selection-delete-button" type="button">
+              Delete Selected
+            </button>
+            <button id="completeSelectedTasks" class="selection-action-button" type="button">
+              Mark Selected as Completed
+            </button>
+            <button id="uncompleteSelectedTasks" class="selection-action-button" type="button">
+              Mark Selected as Uncompleted
+            </button>
+          </div>
+        </div>
+        <p id="selectionFeedback" class="selection-feedback" role="status" aria-live="polite" hidden></p>
+      </section>
+
       <section class="progress-panel">
         <div class="progress-header">
           <span>Progress</span>
@@ -136,7 +164,7 @@
       </div>
     </aside>
 
-    <script src="script.js?v=202612040134"></script>
+    <script src="script.js?v=202612180254"></script>
     <script>
       if (
         navigator.storage &&
